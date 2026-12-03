@@ -30,7 +30,7 @@ can be added later once there's traction.
 
 | Route      | Page        | Content                                            |
 |------------|-------------|----------------------------------------------------|
-| `/`        | Home        | Hero, featured pieces, promises, story teaser      |
+| `/`        | Home        | Hero, promises, category tiles, featured pieces, gallery, how to order, studio teaser |
 | `/story`   | Our Story   | Maker portrait, story, "how a piece is made"       |
 | `/dolls`   | Dolls       | Gallery of dolls (from the catalog)                |
 | `/bags`    | Bags        | Gallery of bags (from the catalog)                 |

@@ -6,7 +6,7 @@ import { buildContainer } from '../../../infrastructure/container';
 import { CatalogQueries } from '../../../domain/ports/in/CatalogQueries';
 import { DEFAULT_LOCALE, Locale, LOCALES } from '../../../domain/model/Locale';
 import { categorySegment, localePrefix } from '../../../i18n/urls';
-import { baseViewModel, BaseViewModel, productViewData, PageKey } from '../web/viewModel';
+import { baseViewModel, BaseViewModel, homeViewData, productViewData, PageKey } from '../web/viewModel';
 
 /**
  * Driving (inbound) adapter: a static-site generator.
@@ -46,7 +46,7 @@ async function pageSpecs(catalog: CatalogQueries, config: AppConfig): Promise<Pa
           catalog.listByCategory('doll', locale),
           catalog.listByCategory('bag', locale),
         ]);
-        return { featured, gallery: [...dolls, ...bags] };
+        return homeViewData(featured, dolls, bags, locale);
       },
     },
     { out: 'story.html', view: 'pages/story.ejs', page: 'story', data: async () => ({}) },

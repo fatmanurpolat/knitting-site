@@ -255,3 +255,50 @@ export function baseViewModel(
     sitePhotos: sitePhotoUrls(settings),
   };
 }
+
+/** A category tile on the home page. */
+export interface HomeCategory {
+  key: 'dolls' | 'bags';
+  href: string;
+  count: number;
+  /** Photo of the category's first piece that has one ('' when none has). */
+  image: string;
+}
+
+/**
+ * The home page's catalog data, shared by the Fastify server and the static
+ * generator: the featured pieces, a second hero photo (a bag, so the hero shows
+ * both kinds of pieces), one tile per category and a gallery of other pieces.
+ */
+export function homeViewData(
+  featured: Product[],
+  dolls: Product[],
+  bags: Product[],
+  locale: Locale,
+): {
+  featured: Product[];
+  categories: HomeCategory[];
+  heroAccent: Product | null;
+  gallery: Product[];
+} {
+  // Each photo appears once on the page where possible: the featured pieces
+  // first, then the second hero photo, the category tiles and the gallery take
+  // pieces not shown yet.
+  const withImage = (list: Product[]) => list.filter((p) => !!p.image);
+  const used = new Set(featured.map((p) => p.id));
+  const take = (list: Product[], accept: (p: Product) => boolean = () => true): Product | null => {
+    const pick = withImage(list).find((p) => !used.has(p.id) && accept(p)) ?? null;
+    if (pick) used.add(pick.id);
+    return pick;
+  };
+  const heroAccent = take(bags, (p) => p.status !== 'sold');
+  const tileImage = (list: Product[]) => (take(list) ?? withImage(list)[0])?.image ?? '';
+  const categories: HomeCategory[] = [
+    { key: 'dolls', href: localizeHref(locale, '/dolls'), count: dolls.length, image: tileImage(dolls) },
+    { key: 'bags', href: localizeHref(locale, '/bags'), count: bags.length, image: tileImage(bags) },
+  ];
+  // The gallery layout has one large tile and rows of four: 9 or 5 pieces.
+  const rest = withImage([...dolls, ...bags]).filter((p) => !used.has(p.id));
+  const size = rest.length >= 9 ? 9 : rest.length >= 5 ? 5 : rest.length;
+  return { featured, categories, heroAccent, gallery: rest.slice(0, size) };
+}

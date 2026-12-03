@@ -5,7 +5,7 @@ import { AppConfig } from '../../../../infrastructure/config';
 import { Locale, LOCALES } from '../../../../domain/model/Locale';
 import { ProductCategory } from '../../../../domain/model/ProductCategory';
 import { categorySegment, localizeHref, localePrefix, productPath } from '../../../../i18n/urls';
-import { baseViewModel, productViewData, PageKey } from '../viewModel';
+import { baseViewModel, homeViewData, productViewData, PageKey } from '../viewModel';
 
 interface PageRouteDeps {
   config: AppConfig;
@@ -33,7 +33,7 @@ function registerLocalizedPages(
       catalog.listByCategory('doll', locale),
       catalog.listByCategory('bag', locale),
     ]);
-    return reply.view('pages/home.ejs', { ...base('home'), featured, gallery: [...dolls, ...bags] });
+    return reply.view('pages/home.ejs', { ...base('home'), ...homeViewData(featured, dolls, bags, locale) });
   });
 
   app.get('/story', async (_req, reply) => {

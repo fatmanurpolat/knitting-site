@@ -2,21 +2,28 @@
   // The whole card (photo + name + button) leads to the piece's own page, where
   // the visitor orders it via WhatsApp/Instagram with the piece referenced.
   // Instagram + WhatsApp stay offered inline for quick questions.
+  // `compact: true` (home page): photo, name, price and a short description;
+  // the whole card is one link and the question links are left out.
   var productHref = href((product.category === 'bag' ? '/bags' : '/dolls') + '/' + product.slug);
   var ig = (product.instagramUrl && product.instagramUrl !== '#instagram-dm')
              ? product.instagramUrl : brand.instagramUrl;
   var hasWhatsapp = brand.whatsappUrl && brand.whatsappUrl !== '#whatsapp';
   var isSold = product.status === 'sold';
+  var isCompact = !!locals.compact;
 %>
-<article class="card reveal">
+<article class="card reveal<%= isCompact ? ' card--compact' : '' %>">
+  <% if (isCompact) { %>
+  <div class="card__media">
+  <% } else { %>
   <a class="card__media" href="<%= productHref %>" aria-label="<%= product.name %><%= isSold ? ' — ' + t.card.sold : '' %>">
+  <% } %>
     <% if (isSold) { %><span class="badge-sold"><%= t.card.sold %></span><% } %>
     <% if (product.image) { %>
       <img src="<%= product.image %>" alt="<%= product.name %>" loading="lazy" />
     <% } else { %>
       <div class="card__media-empty"><%= t.card.noImage %></div>
     <% } %>
-  </a>
+  <%- isCompact ? '</div>' : '</a>' %>
   <div class="card__body">
     <h3 class="card__name"><a class="card__name-link" href="<%= productHref %>"><%= product.name %></a></h3>
     <% if (isSold) { %>
@@ -26,6 +33,9 @@
     <% } %>
     <p class="card__desc"><%= product.description %></p>
 
+    <% if (isCompact) { %>
+    <span class="card__more" aria-hidden="true"><%= t.card.view %> →</span>
+    <% } else { %>
     <div class="card__actions">
       <a class="btn btn--sm" href="<%= productHref %>"><%= t.card.view %></a>
     </div>
@@ -35,5 +45,6 @@
       <a href="<%= ig %>" target="_blank" rel="noopener">Instagram</a><% if (hasWhatsapp) { %>
       · <a href="<%= brand.whatsappUrl %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
     </p>
+    <% } %>
   </div>
 </article>
