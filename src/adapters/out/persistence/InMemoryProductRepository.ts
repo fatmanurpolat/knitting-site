@@ -80,6 +80,13 @@ export class InMemoryProductRepository implements ProductRepository {
     return true;
   }
 
+  async setOrders(orders: ReadonlyArray<{ id: string; order: number }>): Promise<void> {
+    for (const { id, order } of orders) {
+      const idx = this.items.findIndex((p) => p.id === id);
+      if (idx !== -1) this.items[idx] = { ...this.items[idx]!, order };
+    }
+  }
+
   async maxOrder(category: ProductCategory): Promise<number> {
     return this.items
       .filter((p) => p.category === category)

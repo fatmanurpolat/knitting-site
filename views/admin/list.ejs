@@ -31,20 +31,29 @@
 
     <% if (products.length === 0) { %>
       <p class="muted">Henüz ürün yok. “Yeni ürün” ile ekleyin.</p>
-    <% } else { %>
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr><th>Görsel</th><th>Ürün</th><th>Kategori</th><th>Fiyat</th><th>Durum</th><th>Öne çıkan</th><th>Sıra</th><th></th></tr>
-          </thead>
-          <tbody>
-            <% products.forEach(function (p) { %>
-              <%- include('_row', { p: p }) %>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
     <% } %>
+
+    <p class="toast" id="order-status" role="status" aria-live="polite"></p>
+    <% [['doll', 'Oyuncaklar'], ['bag', 'Çantalar']].forEach(function (group) {
+         var items = products.filter(function (p) { return p.category === group[0]; });
+         if (items.length === 0) return; %>
+      <section class="product-group">
+        <h2 class="product-group__title"><%= group[1] %> <span class="muted">(<%= items.length %>)</span></h2>
+        <p class="muted product-group__hint">Sırayı değiştirmek için satırı ⠿ tutamağından sürükleyin ya da ↑ ↓ düğmelerini kullanın. Sitede de bu sırayla görünür.</p>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>Sıra</th><th>Görsel</th><th>Ürün</th><th>Fiyat</th><th>Durum</th><th>Öne çıkan</th><th></th></tr>
+            </thead>
+            <tbody data-sortable data-category="<%= group[0] %>">
+              <% items.forEach(function (p, i) { %>
+                <%- include('_row', { p: p, isFirst: i === 0, isLast: i === items.length - 1 }) %>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <% }); %>
   </main>
   <script src="/js/admin.js" defer></script>
 </body>

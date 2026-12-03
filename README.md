@@ -129,6 +129,9 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
 - **Quick changes in the product list:** the star toggles *featured*, the
   status select saves on change, and the price field saves with *Kaydet* or
   Enter. They are plain forms, so they also work without JavaScript.
+- **Order:** the list is grouped into dolls and bags. Drag a row by its ⠿
+  handle (mouse or finger) or use the ↑ ↓ buttons. The site shows the products
+  in the same order. On a phone, each row is shown as a card.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

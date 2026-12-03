@@ -127,3 +127,55 @@
 .row-name { color: inherit; text-decoration: none; }
 .row-name:hover { color: var(--clay-text); }
 .admin-table tr.is-updated td { background: var(--tint); }
+
+/* ---- product groups + ordering ------------------------------------------- */
+.product-group { margin-bottom: 2.5rem; }
+.product-group__title { font-family: var(--font-display); font-size: 1.6rem; margin: 0 0 0.25rem; }
+.product-group__hint { font-size: 0.85rem; margin: 0 0 0.75rem; }
+.cell-order { width: 1%; white-space: nowrap; }
+.order-tools { display: flex; align-items: center; gap: 0.15rem; }
+.order-tools form { margin: 0; }
+.drag-handle { cursor: grab; touch-action: none; background: none; border: 0; font-size: 1.3rem; line-height: 1; color: var(--muted); padding: 0.35em 0.3em; border-radius: 8px; }
+.drag-handle:hover { background: var(--tint); color: var(--ink); }
+.move { background: none; border: 1px solid var(--line); border-radius: 8px; width: 1.9rem; height: 1.9rem; font-size: 0.95rem; color: var(--ink); cursor: pointer; }
+.move:hover:not(:disabled) { background: var(--tint); }
+.move:disabled { opacity: 0.3; cursor: default; }
+.drag-handle:focus-visible, .move:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.admin-table tr.is-dragging td { background: var(--tint); }
+.admin-table tr.is-dragging { box-shadow: 0 6px 18px rgba(58, 18, 70, 0.18); position: relative; z-index: 1; }
+body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.order-saved { font-size: 0.85rem; color: #1e6b34; font-weight: 600; margin-left: 0.5rem; }
+.toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 10; margin: 0; background: var(--ink); color: var(--cream); padding: 0.6em 1.1em; border-radius: 999px; font-size: 0.9rem; font-weight: 600; box-shadow: 0 6px 18px rgba(58, 18, 70, 0.25); }
+.toast:empty { display: none; }
+
+/* ---- product list on phones: each row becomes a card --------------------- */
+/* A 7-column table would scroll sideways and hide the price, status and
+   buttons; the grid keeps every control on screen. */
+@media (max-width: 720px) {
+  .admin-main { width: min(100% - 1.5rem, 1100px); margin-top: 1.5rem; }
+  .table-wrap { overflow: visible; }
+  .admin-table thead { display: none; }
+  .admin-table, .admin-table tbody { display: block; }
+  .admin-table tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "thumb name name name"
+      "price price price status"
+      "order order featured actions";
+    gap: 0.6rem 0.75rem;
+    align-items: center;
+    padding: 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .admin-table tbody tr:last-child { border-bottom: 0; }
+  .admin-table td { display: block; padding: 0; border: 0; }
+  .admin-table .cell-thumb { grid-area: thumb; }
+  .admin-table .cell-name { grid-area: name; }
+  .admin-table .cell-price { grid-area: price; }
+  .admin-table .cell-status { grid-area: status; }
+  .admin-table .cell-order { grid-area: order; width: auto; }
+  .admin-table .cell-featured { grid-area: featured; justify-self: end; }
+  .admin-table .cell-actions { grid-area: actions; }
+  .quick--price input { width: 100%; max-width: 8em; }
+}

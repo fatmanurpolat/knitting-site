@@ -2,7 +2,7 @@ import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ImageProcessor } from '../domain/ports/out/ImageProcessor';
-import { Product, ProductInput, toProductInput } from '../domain/model/Product';
+import { byOrder, Product, ProductInput, toProductInput } from '../domain/model/Product';
 import { ProductPatch } from '../domain/ports/in/CatalogAdmin';
 import { ProductCategory } from '../domain/model/ProductCategory';
 
@@ -84,6 +84,29 @@ export class AdminService implements CatalogAdmin {
       await this.images.delete(existing.imageId);
     }
     return updated;
+  }
+
+  async reorder(category: ProductCategory, ids: readonly string[]): Promise<void> {
+    const current = await this.products.findByCategory(category);
+    const known = new Set(current.map((p) => p.id));
+    const given = new Set(ids);
+    if (given.size !== ids.length || given.size !== known.size || ids.some((id) => !known.has(id))) {
+      throw new ValidationError('Ürün listesi değişmiş. Sayfayı yenileyip yeniden deneyin.');
+    }
+    await this.products.setOrders(ids.map((id, i) => ({ id, order: i + 1 })));
+  }
+
+  async move(id: string, direction: 'up' | 'down'): Promise<Product | null> {
+    const product = await this.products.findById(id);
+    if (!product) return null;
+    const list = [...(await this.products.findByCategory(product.category))].sort(byOrder);
+    const from = list.findIndex((p) => p.id === id);
+    const to = direction === 'up' ? from - 1 : from + 1;
+    if (to < 0 || to >= list.length) return product;
+    [list[from], list[to]] = [list[to]!, list[from]!];
+    // Write 1..n, which also repairs duplicate or missing order numbers.
+    await this.products.setOrders(list.map((p, i) => ({ id: p.id, order: i + 1 })));
+    return this.products.findById(id);
   }
 
   async patchProduct(id: string, patch: ProductPatch): Promise<Product | null> {

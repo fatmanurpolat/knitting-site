@@ -403,6 +403,32 @@ export async function registerAdminRoutes(
       },
     );
 
+    // ── ordering: drag and drop (admin.js, JSON) and ↑/↓ buttons (plain forms) ──
+    g.post<{ Body: { category?: unknown; ids?: unknown } }>('/admin/products/reorder', async (req, reply) => {
+      const { category, ids } = req.body ?? {};
+      if (typeof category !== 'string' || !isProductCategory(category) || !Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+        reply.code(400);
+        return { ok: false, error: 'Geçersiz istek.' };
+      }
+      try {
+        await admin.reorder(category, ids as string[]);
+        return { ok: true };
+      } catch (err) {
+        if (!(err instanceof ValidationError)) throw err;
+        reply.code(409);
+        return { ok: false, error: err.message };
+      }
+    });
+
+    g.post<{ Params: { id: string }; Body: { direction?: string; back?: string } }>(
+      '/admin/products/:id/move',
+      async (req, reply) => {
+        const direction = req.body?.direction === 'up' ? 'up' : 'down';
+        await admin.move(req.params.id, direction);
+        return reply.redirect(`${safeBackUrl(req.body?.back)}#p-${req.params.id}`);
+      },
+    );
+
     g.post<{ Params: { id: string } }>('/admin/products/:id/delete', async (req, reply) => {
       await admin.deleteProduct(req.params.id);
       return reply.redirect('/admin');

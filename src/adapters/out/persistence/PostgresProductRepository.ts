@@ -219,6 +219,18 @@ export class PostgresProductRepository implements ProductRepository {
     return (res.rowCount ?? 0) > 0;
   }
 
+  async setOrders(orders: ReadonlyArray<{ id: string; order: number }>): Promise<void> {
+    const valid = orders.filter((o) => UUID_RE.test(o.id));
+    if (valid.length === 0) return;
+    // One statement, so the new order is applied all at once.
+    await this.pool.query(
+      `UPDATE products AS p SET sort_order = v.sort_order, updated_at = now()
+       FROM unnest($1::uuid[], $2::int[]) AS v(id, sort_order)
+       WHERE p.id = v.id`,
+      [valid.map((o) => o.id), valid.map((o) => o.order)],
+    );
+  }
+
   async maxOrder(category: ProductCategory): Promise<number> {
     const { rows } = await this.pool.query<{ max: number }>(
       'SELECT COALESCE(MAX(sort_order), 0)::int AS max FROM products WHERE category = $1',

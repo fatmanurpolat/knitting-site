@@ -21,6 +21,13 @@ export interface CatalogAdmin {
   patchProduct(id: string, patch: ProductPatch): Promise<Product | null>;
   /** Store an uploaded image, returning its id (for ProductInput.imageId). */
   uploadImage(bytes: Buffer, contentType: string): Promise<string>;
+  /**
+   * Put a category's products in the given order (1, 2, 3, …). `ids` must list
+   * every product of the category exactly once; otherwise a ValidationError.
+   */
+  reorder(category: Product['category'], ids: readonly string[]): Promise<void>;
+  /** Move a product one place up or down within its category. */
+  move(id: string, direction: 'up' | 'down'): Promise<Product | null>;
   /** Next order value to append a new product within its category. */
   nextOrder(category: Product['category']): Promise<number>;
   /** `base`, or `base-2`, `base-3`, … — the first slug no other product uses. */

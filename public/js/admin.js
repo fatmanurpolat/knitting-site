@@ -4,7 +4,8 @@
    1. Photo size check on the product form.
    2. Confirm before destructive submits (form[data-confirm]).
    3. Auto-submit selects marked data-autosubmit (status in the product list).
-   Every form still works without JavaScript.
+   4. Drag-and-drop ordering of the product list (tbody[data-sortable]).
+   Every form still works without JavaScript (ordering: the ↑/↓ buttons).
    ========================================================================== */
 (function () {
   'use strict';
@@ -61,7 +62,115 @@
     });
   }
 
+  /* ---- 4. drag-and-drop ordering ---------------------------------------- */
+  // Pointer events, not HTML5 drag-and-drop: they work the same with a mouse,
+  // a pen and a finger. Only the ⠿ handle starts a drag (touch-action: none in
+  // admin.css), so the rest of the row still scrolls the page on a phone.
+  var toast = document.getElementById('order-status');
+  function say(text) {
+    if (!toast) return;
+    toast.textContent = text;
+    clearTimeout(say.timer);
+    if (text) say.timer = setTimeout(function () { toast.textContent = ''; }, 2500);
+  }
+
+  function rowIds(tbody) {
+    return Array.prototype.map.call(tbody.rows, function (r) { return r.getAttribute('data-id'); });
+  }
+
+  function refreshArrows(tbody) {
+    var rows = tbody.rows;
+    Array.prototype.forEach.call(rows, function (r, i) {
+      var up = r.querySelector('[data-move="up"]');
+      var down = r.querySelector('[data-move="down"]');
+      if (up) up.disabled = i === 0;
+      if (down) down.disabled = i === rows.length - 1;
+    });
+  }
+
+  function saveOrder(tbody, row) {
+    say('Sıra kaydediliyor…');
+    fetch('/admin/products/reorder', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ category: tbody.getAttribute('data-category'), ids: rowIds(tbody) }),
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Sıra kaydedilemedi.');
+          say('Sıra kaydedildi.');
+          row.classList.add('is-updated');
+          setTimeout(function () { row.classList.remove('is-updated'); }, 1500);
+        });
+      })
+      .catch(function (err) {
+        // Show the order the server has, rather than one that was not saved.
+        window.alert((err && err.message ? err.message : 'Sıra kaydedilemedi.') + ' Sayfa yenilenecek.');
+        window.location.reload();
+      });
+  }
+
+  function initSortable() {
+    document.querySelectorAll('tbody[data-sortable]').forEach(function (tbody) {
+      var dragging = null;
+      var startOrder = '';
+      tbody.querySelectorAll('.drag-handle').forEach(function (h) { h.hidden = false; });
+
+      function onMove(e) {
+        if (!dragging) return;
+        e.preventDefault();
+        var y = e.clientY;
+        // Scroll the page while the pointer is near the top or bottom edge.
+        if (y < 60) window.scrollBy(0, -12);
+        else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
+        var before = null;
+        var rows = tbody.rows;
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i] === dragging) continue;
+          var rect = rows[i].getBoundingClientRect();
+          if (y < rect.top + rect.height / 2) { before = rows[i]; break; }
+        }
+        if (before) {
+          if (before !== dragging.nextElementSibling) tbody.insertBefore(dragging, before);
+        } else if (dragging !== tbody.lastElementChild) {
+          tbody.appendChild(dragging);
+        }
+      }
+
+      function finish() {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', finish);
+        document.removeEventListener('pointercancel', finish);
+        if (!dragging) return;
+        var row = dragging;
+        dragging = null;
+        row.classList.remove('is-dragging');
+        document.body.classList.remove('is-sorting');
+        refreshArrows(tbody);
+        if (rowIds(tbody).join(',') !== startOrder) saveOrder(tbody, row);
+      }
+
+      // No setPointerCapture: moving the row in the DOM would release the capture
+      // (and end the drag after one step). Listening on the document instead
+      // keeps receiving the events wherever the pointer goes.
+      tbody.addEventListener('pointerdown', function (e) {
+        var handle = e.target.closest('.drag-handle');
+        if (!handle || e.button > 0) return;
+        e.preventDefault();
+        dragging = handle.closest('tr');
+        startOrder = rowIds(tbody).join(',');
+        dragging.classList.add('is-dragging');
+        document.body.classList.add('is-sorting');
+        document.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerup', finish);
+        document.addEventListener('pointercancel', finish);
+      });
+    });
+  }
+
   initPhotoSizeCheck();
   initConfirm();
   initAutoSubmit();
+  initSortable();
 })();

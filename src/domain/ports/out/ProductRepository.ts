@@ -28,6 +28,8 @@ export interface ProductRepository {
   create(input: ProductInput): Promise<Product>;
   update(id: string, input: ProductInput): Promise<Product | null>;
   delete(id: string): Promise<boolean>;
+  /** Set the order of several products at once (all or nothing). */
+  setOrders(orders: ReadonlyArray<{ id: string; order: number }>): Promise<void>;
   /** Highest existing order in a category (0 if none) — for appending. */
   maxOrder(category: ProductCategory): Promise<number>;
 }
