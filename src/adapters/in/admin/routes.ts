@@ -4,7 +4,7 @@ import { AppConfig } from '../../../infrastructure/config';
 import { photoIdsOf, Product, ProductInput, slugify, toTranslations } from '../../../domain/model/Product';
 import { isProductCategory } from '../../../domain/model/ProductCategory';
 import { isProductStatus, ProductStatus } from '../../../domain/model/ProductStatus';
-import { parsePriceToCents, ValidationError } from '../../../application/AdminService';
+import { parsePriceToCents, TRASH_RETENTION_DAYS, ValidationError } from '../../../application/AdminService';
 import {
   filterProducts,
   isFilterActive,
@@ -246,7 +246,7 @@ function safeBackUrl(raw: string | undefined): string {
 }
 
 /** One-off message parameters of the list page; not kept when coming back to it. */
-const NOTICE_PARAMS = new Set(['updated', 'quickError', 'optimized', 'saved']);
+const NOTICE_PARAMS = new Set(['updated', 'quickError', 'optimized', 'saved', 'trashed', 'restored']);
 
 /** The list page URL with its current filters, without the one-off messages. */
 function listUrl(query: Record<string, unknown>): string {
@@ -351,16 +351,25 @@ export async function registerAdminRoutes(
     g.get<{
       Querystring: {
         optimized?: string; saved?: string; updated?: string; quickError?: string;
+        trashed?: string; restored?: string;
         q?: string; category?: string; status?: string; missing?: string;
       };
     }>('/admin', async (req, reply) => {
-      const [allProducts, largeImages] = await Promise.all([admin.listAll(), admin.countLargeImages()]);
+      const [allProducts, largeImages, trash] = await Promise.all([
+        admin.listAll(),
+        admin.countLargeImages(),
+        admin.listTrash(),
+      ]);
       const filter = readFilter(req.query);
       const products = filterProducts(allProducts, filter);
       const updatedId = req.query.updated ?? null;
       const updatedProduct = updatedId ? allProducts.find((p) => p.id === updatedId) : undefined;
       let notice: string | null = updatedProduct ? `“${updatedProduct.name}” güncellendi.` : null;
       const quickError = req.query.quickError ? String(req.query.quickError).slice(0, 200) : null;
+      // Just trashed: the notice offers an undo.
+      const trashedProduct = req.query.trashed ? trash.find((p) => p.id === req.query.trashed) ?? null : null;
+      const restoredProduct = req.query.restored ? allProducts.find((p) => p.id === req.query.restored) : undefined;
+      if (restoredProduct) notice = `“${restoredProduct.name}” geri alındı.`;
       if (req.query.optimized !== undefined) {
         const count = Number.parseInt(req.query.optimized, 10) || 0;
         const savedMb = (Number.parseInt(req.query.saved ?? '', 10) || 0) / (1024 * 1024);
@@ -378,6 +387,8 @@ export async function registerAdminRoutes(
         sortable: !filter.query && !filter.status && !filter.missing,
         missingTranslations,
         largeImages,
+        trashCount: trash.length,
+        trashedProduct,
         notice,
         quickError,
         updatedId,
@@ -541,9 +552,45 @@ export async function registerAdminRoutes(
       },
     );
 
-    g.post<{ Params: { id: string } }>('/admin/products/:id/delete', async (req, reply) => {
-      await admin.deleteProduct(req.params.id);
-      return reply.redirect('/admin');
+    // ── trash: "Sil" moves a product to the trash; it can be restored for
+    //    TRASH_RETENTION_DAYS days, then the sweep in main.ts deletes it ───────
+    g.post<{ Params: { id: string }; Body: { back?: string } }>('/admin/products/:id/delete', async (req, reply) => {
+      const back = safeBackUrl(req.body?.back);
+      const product = await admin.trashProduct(req.params.id);
+      return reply.redirect(product ? withParam(back, 'trashed', product.id) : back);
+    });
+
+    g.post<{ Params: { id: string }; Body: { back?: string } }>('/admin/products/:id/restore', async (req, reply) => {
+      const back = safeBackUrl(req.body?.back);
+      const ok = await admin.restoreProduct(req.params.id);
+      return reply.redirect(ok ? withParam(back, 'restored', req.params.id) + `#p-${req.params.id}` : back);
+    });
+
+    g.get<{ Querystring: { deleted?: string } }>('/admin/trash', async (req, reply) => {
+      const trash = await admin.listTrash();
+      const deleted = Number.parseInt(req.query.deleted ?? '', 10);
+      return reply.view('admin/trash.ejs', {
+        ...ctx,
+        trash,
+        retentionDays: TRASH_RETENTION_DAYS,
+        notice: Number.isFinite(deleted) ? `${deleted} ürün kalıcı olarak silindi.` : null,
+        formatDate: (d: Date) =>
+          new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(d),
+        purgeDate: (d: Date) =>
+          new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' }).format(
+            new Date(d.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000),
+          ),
+      });
+    });
+
+    g.post<{ Params: { id: string } }>('/admin/products/:id/purge', async (req, reply) => {
+      const ok = await admin.deleteForever(req.params.id);
+      return reply.redirect(`/admin/trash?deleted=${ok ? 1 : 0}`);
+    });
+
+    g.post('/admin/trash/empty', async (_req, reply) => {
+      const deleted = await admin.emptyTrash();
+      return reply.redirect(`/admin/trash?deleted=${deleted}`);
     });
 
     /**

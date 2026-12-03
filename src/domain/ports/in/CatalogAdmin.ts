@@ -1,4 +1,4 @@
-import { Product, ProductInput } from '../../model/Product';
+import { Product, ProductInput, TrashedProduct } from '../../model/Product';
 
 /** The fields the product list can change in place. */
 export type ProductPatch = Partial<Pick<ProductInput, 'featured' | 'status' | 'priceCents'>>;
@@ -16,7 +16,15 @@ export interface CatalogAdmin {
   getById(id: string): Promise<Product | null>;
   createProduct(input: ProductInput): Promise<Product>;
   updateProduct(id: string, input: ProductInput): Promise<Product | null>;
-  deleteProduct(id: string): Promise<boolean>;
+  /** Move to the trash (off the site, photos kept). Returns the product. */
+  trashProduct(id: string): Promise<Product | null>;
+  /** Bring a trashed product back, as it was. */
+  restoreProduct(id: string): Promise<boolean>;
+  listTrash(): Promise<TrashedProduct[]>;
+  /** Delete a trashed product and its photos for good. */
+  deleteForever(id: string): Promise<boolean>;
+  /** Delete every trashed product (or those trashed before `cutoff`) for good. */
+  emptyTrash(cutoff?: Date): Promise<number>;
   /** Change a few fields from the product list (one click / one field). */
   patchProduct(id: string, patch: ProductPatch): Promise<Product | null>;
   /** Store an uploaded image, returning its id (for ProductInput.imageId). */

@@ -53,6 +53,11 @@ export interface Product {
   readonly status: ProductStatus;
 }
 
+/** A product in the dashboard's trash: off the site, restorable until purged. */
+export interface TrashedProduct extends Product {
+  readonly deletedAt: Date;
+}
+
 /**
  * The editable fields of a product — what the dashboard sends to create or
  * update one. No id (assigned by the store) and no render URL (derived from

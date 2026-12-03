@@ -1,6 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import { ProductRepository } from '../../../domain/ports/out/ProductRepository';
-import { Product, ProductInput } from '../../../domain/model/Product';
+import { Product, ProductInput, TrashedProduct } from '../../../domain/model/Product';
 import { ProductCategory } from '../../../domain/model/ProductCategory';
 import { LOCALES, DEFAULT_LOCALE } from '../../../domain/model/Locale';
 
@@ -18,6 +18,7 @@ interface Row {
   featured: boolean;
   sort_order: number;
   status: Product['status'];
+  deleted_at: Date | null;
   /** Gallery image ids after the cover, in display order. */
   gallery: string[] | null;
   /** jsonb: { en?: {name,description}, de?: {name,description} } — Turkish lives in name/description. */
@@ -28,7 +29,7 @@ interface Row {
 // languages come from product_translations, folded into a jsonb map per row.
 const BASE_SELECT = `
   SELECT p.id, p.slug, p.category, p.name, p.description, p.price_cents, p.currency,
-         p.image_id, p.etsy_url, p.instagram_url, p.featured, p.sort_order, p.status,
+         p.image_id, p.etsy_url, p.instagram_url, p.featured, p.sort_order, p.status, p.deleted_at,
          COALESCE(
            (SELECT json_agg(pi.image_id ORDER BY pi.position) FROM product_images pi WHERE pi.product_id = p.id),
            '[]'::json
@@ -117,14 +118,14 @@ export class PostgresProductRepository implements ProductRepository {
 
   async findAll(): Promise<Product[]> {
     const { rows } = await this.pool.query<Row>(
-      `${BASE_SELECT} GROUP BY p.id ORDER BY p.category, p.sort_order, p.name`,
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL GROUP BY p.id ORDER BY p.category, p.sort_order, p.name`,
     );
     return rows.map(toProduct);
   }
 
   async findByCategory(category: ProductCategory): Promise<Product[]> {
     const { rows } = await this.pool.query<Row>(
-      `${BASE_SELECT} WHERE p.category = $1 GROUP BY p.id ORDER BY p.sort_order, p.name`,
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL AND p.category = $1 GROUP BY p.id ORDER BY p.sort_order, p.name`,
       [category],
     );
     return rows.map(toProduct);
@@ -132,7 +133,7 @@ export class PostgresProductRepository implements ProductRepository {
 
   async findFeatured(limit?: number): Promise<Product[]> {
     const { rows } = await this.pool.query<Row>(
-      `${BASE_SELECT} WHERE p.featured GROUP BY p.id ORDER BY p.sort_order, p.name${limit ? ' LIMIT $1' : ''}`,
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL AND p.featured GROUP BY p.id ORDER BY p.sort_order, p.name${limit ? ' LIMIT $1' : ''}`,
       limit ? [limit] : [],
     );
     return rows.map(toProduct);
@@ -140,21 +141,55 @@ export class PostgresProductRepository implements ProductRepository {
 
   async findBySlug(slug: string): Promise<Product | null> {
     const { rows } = await this.pool.query<Row>(
-      `${BASE_SELECT} WHERE p.slug = $1 GROUP BY p.id`,
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL AND p.slug = $1 GROUP BY p.id`,
       [slug],
     );
     return rows[0] ? toProduct(rows[0]) : null;
   }
 
+  async findAnyBySlug(slug: string): Promise<Product | null> {
+    const { rows } = await this.pool.query<Row>(`${BASE_SELECT} WHERE p.slug = $1 GROUP BY p.id`, [slug]);
+    return rows[0] ? toProduct(rows[0]) : null;
+  }
+
+  async findTrashed(): Promise<TrashedProduct[]> {
+    const { rows } = await this.pool.query<Row>(
+      `${BASE_SELECT} WHERE p.deleted_at IS NOT NULL GROUP BY p.id ORDER BY p.deleted_at DESC`,
+    );
+    return rows.map((r) => ({ ...toProduct(r), deletedAt: r.deleted_at! }));
+  }
+
+  async trash(id: string): Promise<boolean> {
+    if (!UUID_RE.test(id)) return false;
+    const res = await this.pool.query(
+      'UPDATE products SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL',
+      [id],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async restore(id: string): Promise<boolean> {
+    if (!UUID_RE.test(id)) return false;
+    const res = await this.pool.query(
+      'UPDATE products SET deleted_at = NULL, updated_at = now() WHERE id = $1 AND deleted_at IS NOT NULL',
+      [id],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
   async findById(id: string): Promise<Product | null> {
     if (!UUID_RE.test(id)) return null;
-    const { rows } = await this.pool.query<Row>(`${BASE_SELECT} WHERE p.id = $1 GROUP BY p.id`, [id]);
+    const { rows } = await this.pool.query<Row>(
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL AND p.id = $1 GROUP BY p.id`,
+      [id],
+    );
     return rows[0] ? toProduct(rows[0]) : null;
   }
 
   async findByPreviousSlug(slug: string): Promise<Product | null> {
     const { rows } = await this.pool.query<Row>(
-      `${BASE_SELECT} WHERE p.id = (SELECT product_id FROM product_previous_slugs WHERE slug = $1)
+      `${BASE_SELECT} WHERE p.deleted_at IS NULL
+         AND p.id = (SELECT product_id FROM product_previous_slugs WHERE slug = $1)
        GROUP BY p.id`,
       [slug],
     );
@@ -195,7 +230,7 @@ export class PostgresProductRepository implements ProductRepository {
     try {
       await client.query('BEGIN');
       const before = await client.query<{ slug: string }>(
-        'SELECT slug FROM products WHERE id = $1 FOR UPDATE',
+        'SELECT slug FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
         [id],
       );
       const oldSlug = before.rows[0]?.slug;
@@ -204,7 +239,7 @@ export class PostgresProductRepository implements ProductRepository {
            slug=$2, category=$3, name=$4, description=$5, price_cents=$6, currency=$7,
            image_id=$8, etsy_url=$9, instagram_url=$10, featured=$11, sort_order=$12, status=$13,
            updated_at=now()
-         WHERE id=$1`,
+         WHERE id=$1 AND deleted_at IS NULL`,
         [id, input.slug, input.category, tr.name, tr.description, input.priceCents, input.currency,
          input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order, input.status],
       );
@@ -254,7 +289,7 @@ export class PostgresProductRepository implements ProductRepository {
 
   async maxOrder(category: ProductCategory): Promise<number> {
     const { rows } = await this.pool.query<{ max: number }>(
-      'SELECT COALESCE(MAX(sort_order), 0)::int AS max FROM products WHERE category = $1',
+      'SELECT COALESCE(MAX(sort_order), 0)::int AS max FROM products WHERE category = $1 AND deleted_at IS NULL',
       [category],
     );
     return rows[0]?.max ?? 0;

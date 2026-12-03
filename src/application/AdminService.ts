@@ -2,7 +2,7 @@ import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ImageProcessor } from '../domain/ports/out/ImageProcessor';
-import { byOrder, photoIdsOf, Product, ProductInput, toProductInput } from '../domain/model/Product';
+import { byOrder, photoIdsOf, Product, ProductInput, toProductInput, TrashedProduct } from '../domain/model/Product';
 import { ProductPatch } from '../domain/ports/in/CatalogAdmin';
 import { ProductCategory } from '../domain/model/ProductCategory';
 
@@ -118,18 +118,42 @@ export class AdminService implements CatalogAdmin {
     return this.products.update(id, { ...toProductInput(existing), ...patch });
   }
 
-  async deleteProduct(id: string): Promise<boolean> {
-    const existing = await this.products.findById(id);
+  async trashProduct(id: string): Promise<Product | null> {
+    const product = await this.products.findById(id);
+    if (!product || !(await this.products.trash(id))) return null;
+    return product;
+  }
+
+  restoreProduct(id: string): Promise<boolean> {
+    return this.products.restore(id);
+  }
+
+  listTrash(): Promise<TrashedProduct[]> {
+    return this.products.findTrashed();
+  }
+
+  async deleteForever(id: string): Promise<boolean> {
+    const trashed = (await this.products.findTrashed()).find((p) => p.id === id);
+    if (!trashed) return false; // only from the trash
     const ok = await this.products.delete(id);
-    if (ok && existing) {
-      for (const imageId of photoIdsOf(existing)) await this.images.delete(imageId);
+    if (ok) {
+      for (const imageId of photoIdsOf(trashed)) await this.images.delete(imageId);
     }
     return ok;
   }
 
+  async emptyTrash(cutoff?: Date): Promise<number> {
+    let deleted = 0;
+    for (const p of await this.products.findTrashed()) {
+      if (cutoff && p.deletedAt >= cutoff) continue;
+      if (await this.deleteForever(p.id)) deleted++;
+    }
+    return deleted;
+  }
+
   async canReuseImage(imageId: string, productId?: string): Promise<boolean> {
     if (!(await this.images.exists(imageId))) return false;
-    const all = await this.products.findAll();
+    const all = await this.allIncludingTrash();
     return !all.some((p) => p.id !== productId && photoIdsOf(p).includes(imageId));
   }
 
@@ -156,23 +180,30 @@ export class AdminService implements CatalogAdmin {
     return unused.length;
   }
 
-  /** Ids of every photo any product uses (covers and galleries). */
-  private async usedImageIds(): Promise<Set<string>> {
-    const all = await this.products.findAll();
-    return new Set(all.flatMap((p) => photoIdsOf(p)));
+  /** Every product, trashed ones included — they keep their photos and slugs. */
+  private async allIncludingTrash(): Promise<Product[]> {
+    const [active, trashed] = await Promise.all([this.products.findAll(), this.products.findTrashed()]);
+    return [...active, ...trashed];
   }
 
-  /** The product (other than `exceptProductId`) that already uses `slug`, if any. */
+  /** Ids of every photo any product uses (covers and galleries, trash included). */
+  private async usedImageIds(): Promise<Set<string>> {
+    return new Set((await this.allIncludingTrash()).flatMap((p) => photoIdsOf(p)));
+  }
+
+  /** The product (other than `exceptProductId`, trash included) that uses `slug`. */
   private async slugOwner(slug: string, exceptProductId?: string): Promise<Product | null> {
-    const owner = await this.products.findBySlug(slug);
+    const owner = await this.products.findAnyBySlug(slug);
     return owner && owner.id !== exceptProductId ? owner : null;
   }
 
   private async assertSlugFree(slug: string, exceptProductId?: string): Promise<void> {
     const owner = await this.slugOwner(slug, exceptProductId);
     if (owner) {
+      const trashed = !(await this.products.findById(owner.id));
       throw new ValidationError(
-        `“${slug}” adresini “${owner.name}” ürünü kullanıyor. Başka bir slug yazın ya da alanı boş bırakın.`,
+        `“${slug}” adresini ${trashed ? 'çöp kutusundaki ' : ''}“${owner.name}” ürünü kullanıyor. ` +
+          'Başka bir slug yazın ya da alanı boş bırakın.',
       );
     }
   }
@@ -221,6 +252,9 @@ export class AdminService implements CatalogAdmin {
     return { optimized, savedBytes };
   }
 }
+
+/** Days a product stays in the trash before it is deleted for good. */
+export const TRASH_RETENTION_DAYS = 30;
 
 /** Stored photos over this size are offered for shrinking in the dashboard. */
 const LARGE_IMAGE_BYTES = 1024 * 1024;

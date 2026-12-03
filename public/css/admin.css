@@ -204,3 +204,14 @@ body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none
 .filters input:focus, .filters select:focus { outline: 2px solid var(--clay-deep); outline-offset: 1px; }
 .link-clear { color: var(--clay-text); font-weight: 600; font-size: 0.9rem; }
 .tag-missing { display: inline-block; margin: 0.3rem 0.3rem 0 0; padding: 0.1em 0.5em; border-radius: 999px; background: #fff4e5; color: #8a4b00; font-size: 0.72rem; font-weight: 700; }
+
+/* ---- trash ------------------------------------------------------------------ */
+.admin-head__actions { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
+.link-trash { color: var(--muted); font-weight: 600; font-size: 0.95rem; }
+.link-trash:hover { color: var(--clay-text); }
+.cell-date { white-space: nowrap; color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 720px) {
+  .admin-table--trash tr { grid-template-areas: "thumb name name name" "date1 date1 date2 date2" "actions actions actions actions"; }
+  .admin-table--trash .cell-date { grid-area: date1; }
+  .admin-table--trash .cell-date + .cell-date { grid-area: date2; }
+}

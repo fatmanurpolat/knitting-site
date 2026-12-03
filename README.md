@@ -144,6 +144,10 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
   price or photo). Rows show an *EN eksik* / *DE eksik* tag when that language
   has no name, or no description while Turkish has one. Ordering is off while a
   filter other than category is on.
+- **Trash:** *Sil* moves a product to the trash (off the site, photos kept);
+  the notice offers *Geri al* (undo). The *Çöp kutusu* page restores or
+  deletes for good. Products are deleted for good, with their photos, 30 days
+  after they were trashed (the app's 6-hourly cleanup).
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

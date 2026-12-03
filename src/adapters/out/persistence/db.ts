@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- Trash: a set deleted_at takes the product off the site; restorable until purged.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
 -- On sale / sold / hidden (added after launch; existing rows become 'available').
 ALTER TABLE products ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'available'
   CHECK (status IN ('available','sold','hidden'));
