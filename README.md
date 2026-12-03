@@ -120,6 +120,12 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
   each starter photo from `public/images` into the DB. From then on product
   images come from Postgres.
 - Set the real product **prices** and swap photos from the dashboard.
+- **Photos are shrunk on upload.** The app turns each photo upright, fits it in
+  1600 × 1600 px and stores it as WebP. It removes the EXIF data (camera, GPS
+  location). The upload limit is 20 MB. Animated GIF/WebP files stay as they are.
+- Photos stored before this change can be large. If there are photos over 1 MB,
+  the product list shows a **Fotoğrafları küçült** button. It shrinks them in
+  place, so products keep their photos.
 
 How storage is chosen: if `DATABASE_URL` is set (as in `docker-compose.yml`) the
 app uses **Postgres** and enables the dashboard; otherwise it falls back to the

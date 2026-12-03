@@ -29,4 +29,8 @@ export interface CatalogAdmin {
   discardImageIfUnused(imageId: string): Promise<void>;
   /** Delete images stored before `cutoff` that no product uses. Returns the count. */
   purgeUnusedImages(cutoff: Date): Promise<number>;
+  /** How many stored photos are large enough to be worth shrinking. */
+  countLargeImages(): Promise<number>;
+  /** Shrink the large stored photos in place (same ids). */
+  optimizeLargeImages(): Promise<{ optimized: number; savedBytes: number }>;
 }

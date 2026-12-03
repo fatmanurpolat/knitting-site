@@ -48,8 +48,12 @@ function recordFailedLogin(ip: string): void {
   }
 }
 
-/** Largest photo the dashboard accepts. The multipart limit in server.ts uses it too. */
-export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/**
+ * Largest photo the dashboard accepts. Photos are shrunk on upload, so this only
+ * has to admit a full-size phone photo. The multipart limit in server.ts and the
+ * nginx client_max_body_size (ansible) follow it.
+ */
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_MB = MAX_IMAGE_BYTES / (1024 * 1024);
 
 interface ParsedForm {
@@ -239,9 +243,24 @@ export async function registerAdminRoutes(
       }
     });
 
-    g.get('/admin', async (_req, reply) => {
-      const products = await admin.listAll();
-      return reply.view('admin/list.ejs', { ...ctx, products });
+    g.get<{ Querystring: { optimized?: string; saved?: string } }>('/admin', async (req, reply) => {
+      const [products, largeImages] = await Promise.all([admin.listAll(), admin.countLargeImages()]);
+      let notice: string | null = null;
+      if (req.query.optimized !== undefined) {
+        const count = Number.parseInt(req.query.optimized, 10) || 0;
+        const savedMb = (Number.parseInt(req.query.saved ?? '', 10) || 0) / (1024 * 1024);
+        notice = count
+          ? `${count} fotoğraf küçültüldü, ${savedMb.toFixed(1).replace('.', ',')} MB yer açıldı.`
+          : 'Küçültülecek fotoğraf bulunamadı.';
+      }
+      return reply.view('admin/list.ejs', { ...ctx, products, largeImages, notice });
+    });
+
+    // Shrink photos stored before upload-time resizing existed (same ids, so
+    // products keep their photos).
+    g.post('/admin/images/optimize', async (_req, reply) => {
+      const { optimized, savedBytes } = await admin.optimizeLargeImages();
+      return reply.redirect(`/admin?optimized=${optimized}&saved=${savedBytes}`);
     });
 
     g.get('/admin/products/new', async (_req, reply) => {

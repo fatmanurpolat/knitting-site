@@ -20,6 +20,14 @@
       <a class="btn" href="/admin/products/new">+ Yeni ürün</a>
     </div>
 
+    <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+    <% if (largeImages > 0) { %>
+      <form class="notice notice--action" method="post" action="/admin/images/optimize">
+        <span><%= largeImages %> fotoğraf 1 MB'tan büyük. Küçültülürse sayfalar daha hızlı açılır; fotoğraflar ürünlerde kalır.</span>
+        <button class="btn btn--sm" type="submit">Fotoğrafları küçült</button>
+      </form>
+    <% } %>
+
     <% if (products.length === 0) { %>
       <p class="muted">Henüz ürün yok. “Yeni ürün” ile ekleyin.</p>
     <% } else { %>

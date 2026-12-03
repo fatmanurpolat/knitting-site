@@ -20,4 +20,8 @@ export interface ImageStore {
   exists(id: string): Promise<boolean>;
   /** Ids of all images stored before `cutoff` — for removing unused uploads. */
   listIdsCreatedBefore(cutoff: Date): Promise<string[]>;
+  /** Ids of images whose stored size is over `bytes` — for shrinking old uploads. */
+  listIdsLargerThan(bytes: number): Promise<string[]>;
+  /** Replace an image's bytes in place (same id, so every reference stays valid). */
+  replace(id: string, bytes: Buffer, contentType: string): Promise<void>;
 }

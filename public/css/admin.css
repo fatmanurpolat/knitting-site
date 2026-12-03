@@ -100,3 +100,7 @@
 .auth-error { background: #fdeceb; color: #b3261e; padding: 0.6em 0.8em; border-radius: 10px; font-size: 0.9rem; margin: 0 0 1rem; }
 .auth-note { background: var(--tint); padding: 0.6em 0.8em; border-radius: 10px; font-size: 0.9rem; margin: 0 0 1rem; }
 .auth-card .btn { width: 100%; text-align: center; margin-top: 0.3rem; }
+
+/* ---- notices ------------------------------------------------------------- */
+.notice { background: var(--tint); border: 1px solid var(--line); padding: 0.75em 1em; border-radius: 10px; font-size: 0.95rem; margin: 0 0 1.25rem; }
+.notice--action { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }

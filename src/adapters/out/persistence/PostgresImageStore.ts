@@ -43,4 +43,21 @@ export class PostgresImageStore implements ImageStore {
     );
     return rows.map((r) => r.id);
   }
+
+  async listIdsLargerThan(bytes: number): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      'SELECT id FROM images WHERE octet_length(bytes) > $1',
+      [bytes],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  async replace(id: string, bytes: Buffer, contentType: string): Promise<void> {
+    if (!UUID_RE.test(id)) return;
+    await this.pool.query('UPDATE images SET bytes = $2, content_type = $3 WHERE id = $1', [
+      id,
+      bytes,
+      contentType,
+    ]);
+  }
 }

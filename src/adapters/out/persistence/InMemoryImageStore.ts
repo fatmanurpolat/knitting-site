@@ -27,4 +27,13 @@ export class InMemoryImageStore implements ImageStore {
   async listIdsCreatedBefore(cutoff: Date): Promise<string[]> {
     return [...this.store].filter(([, image]) => image.createdAt < cutoff).map(([id]) => id);
   }
+
+  async listIdsLargerThan(bytes: number): Promise<string[]> {
+    return [...this.store].filter(([, image]) => image.bytes.length > bytes).map(([id]) => id);
+  }
+
+  async replace(id: string, bytes: Buffer, contentType: string): Promise<void> {
+    const image = this.store.get(id);
+    if (image) this.store.set(id, { ...image, bytes, contentType });
+  }
 }

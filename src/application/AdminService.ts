@@ -1,6 +1,7 @@
 import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
+import { ImageProcessor } from '../domain/ports/out/ImageProcessor';
 import { Product, ProductInput } from '../domain/model/Product';
 import { ProductCategory } from '../domain/model/ProductCategory';
 
@@ -37,6 +38,8 @@ export class AdminService implements CatalogAdmin {
   constructor(
     private readonly products: ProductRepository,
     private readonly images: ImageStore,
+    /** Shrinks photos for the web. Without one, photos are stored as uploaded. */
+    private readonly processor?: ImageProcessor,
   ) {}
 
   listAll(): Promise<Product[]> {
@@ -135,9 +138,44 @@ export class AdminService implements CatalogAdmin {
     if (!type) {
       throw new ValidationError('Desteklenmeyen veya bozuk görsel. JPEG, PNG, WebP ya da GIF yükleyin.');
     }
-    return this.images.save(bytes, type);
+    let web: { bytes: Buffer; contentType: string } | null = null;
+    try {
+      web = (await this.processor?.prepareForWeb(bytes)) ?? null;
+    } catch {
+      throw new ValidationError('Görsel açılamadı, dosya bozuk olabilir. Başka bir fotoğraf deneyin.');
+    }
+    return web ? this.images.save(web.bytes, web.contentType) : this.images.save(bytes, type);
+  }
+
+  async countLargeImages(): Promise<number> {
+    if (!this.processor) return 0;
+    return (await this.images.listIdsLargerThan(LARGE_IMAGE_BYTES)).length;
+  }
+
+  async optimizeLargeImages(): Promise<{ optimized: number; savedBytes: number }> {
+    let optimized = 0;
+    let savedBytes = 0;
+    if (!this.processor) return { optimized, savedBytes };
+    for (const id of await this.images.listIdsLargerThan(LARGE_IMAGE_BYTES)) {
+      const image = await this.images.get(id);
+      if (!image || !sniffImageType(image.bytes)) continue;
+      let web: { bytes: Buffer; contentType: string } | null;
+      try {
+        web = await this.processor.prepareForWeb(image.bytes);
+      } catch {
+        continue; // undecodable: leave it as it is
+      }
+      if (!web || web.bytes.length >= image.bytes.length) continue;
+      await this.images.replace(id, web.bytes, web.contentType);
+      optimized++;
+      savedBytes += image.bytes.length - web.bytes.length;
+    }
+    return { optimized, savedBytes };
   }
 }
+
+/** Stored photos over this size are offered for shrinking in the dashboard. */
+const LARGE_IMAGE_BYTES = 1024 * 1024;
 
 /** "250", "250,50", "1.250,00", "1.250", "250.50" → integer cents. Blank → 0. Pure. */
 export function parsePriceToCents(raw: string | undefined): number {

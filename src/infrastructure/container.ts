@@ -7,6 +7,7 @@ import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { InMemoryProductRepository } from '../adapters/out/persistence/InMemoryProductRepository';
 import { InMemoryImageStore } from '../adapters/out/persistence/InMemoryImageStore';
+import { SharpImageProcessor } from '../adapters/out/images/SharpImageProcessor';
 import { AppConfig } from './config';
 
 /**
@@ -55,7 +56,7 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
   }
 
   const catalog = new CatalogService(productRepository);
-  const admin = new AdminService(productRepository, imageStore);
+  const admin = new AdminService(productRepository, imageStore, new SharpImageProcessor());
 
   return {
     catalog,
