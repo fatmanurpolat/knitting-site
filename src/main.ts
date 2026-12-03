@@ -39,7 +39,24 @@ async function main(): Promise<void> {
     await container.close(); // drain the DB pool on a bind failure
     process.exit(1);
   }
+
+  // Remove photos that no product uses: uploads from forms that were left after
+  // an error, or replaced before saving. The one-day grace period keeps a photo
+  // that an open form still shows.
+  const purgeUnusedImages = (): void => {
+    container.admin
+      .purgeUnusedImages(new Date(Date.now() - UNUSED_IMAGE_GRACE_MS))
+      .then((removed) => {
+        if (removed > 0) app.log.info({ removed }, 'removed unused images');
+      })
+      .catch((err) => app.log.error({ err }, 'unused image cleanup failed'));
+  };
+  purgeUnusedImages();
+  setInterval(purgeUnusedImages, UNUSED_IMAGE_SWEEP_MS).unref();
 }
+
+const UNUSED_IMAGE_GRACE_MS = 24 * 60 * 60 * 1000;
+const UNUSED_IMAGE_SWEEP_MS = 6 * 60 * 60 * 1000;
 
 main().catch((err) => {
   // A rejection from buildContainer (e.g. DB unreachable) must log and exit

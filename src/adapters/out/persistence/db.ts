@@ -67,6 +67,14 @@ CREATE TABLE IF NOT EXISTS product_translations (
   description text NOT NULL DEFAULT '',
   PRIMARY KEY (product_id, locale)
 );
+
+-- Slugs a product used before it was renamed. The public site redirects these
+-- old URLs to the product's current page, so shared links keep working.
+CREATE TABLE IF NOT EXISTS product_previous_slugs (
+  slug        text PRIMARY KEY,
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
 `;
 
 export async function migrate(pool: Pool): Promise<void> {

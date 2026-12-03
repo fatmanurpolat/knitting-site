@@ -51,11 +51,28 @@ export class AdminService implements CatalogAdmin {
     return this.products.maxOrder(category).then((m) => m + 1);
   }
 
-  createProduct(input: ProductInput): Promise<Product> {
+  async uniqueSlug(base: string, exceptProductId?: string): Promise<string> {
+    // Also skip slugs another product used before a rename, so its old links keep
+    // redirecting to it instead of opening the new product.
+    const taken = async (slug: string): Promise<boolean> => {
+      if (await this.slugOwner(slug, exceptProductId)) return true;
+      const previous = await this.products.findByPreviousSlug(slug);
+      return !!previous && previous.id !== exceptProductId;
+    };
+    let candidate = base;
+    for (let n = 2; await taken(candidate); n++) {
+      candidate = `${base}-${n}`;
+    }
+    return candidate;
+  }
+
+  async createProduct(input: ProductInput): Promise<Product> {
+    await this.assertSlugFree(input.slug);
     return this.products.create(input);
   }
 
   async updateProduct(id: string, input: ProductInput): Promise<Product | null> {
+    await this.assertSlugFree(input.slug, id);
     const existing = await this.products.findById(id);
     const updated = await this.products.update(id, input);
     // A replaced photo leaves the previous image row orphaned — delete it.
@@ -70,6 +87,43 @@ export class AdminService implements CatalogAdmin {
     const ok = await this.products.delete(id);
     if (ok && existing?.imageId) await this.images.delete(existing.imageId);
     return ok;
+  }
+
+  async canReuseImage(imageId: string, productId?: string): Promise<boolean> {
+    if (!(await this.images.exists(imageId))) return false;
+    const all = await this.products.findAll();
+    return !all.some((p) => p.imageId === imageId && p.id !== productId);
+  }
+
+  async discardImageIfUnused(imageId: string): Promise<void> {
+    const all = await this.products.findAll();
+    if (!all.some((p) => p.imageId === imageId)) await this.images.delete(imageId);
+  }
+
+  async purgeUnusedImages(cutoff: Date): Promise<number> {
+    const [ids, all] = await Promise.all([
+      this.images.listIdsCreatedBefore(cutoff),
+      this.products.findAll(),
+    ]);
+    const used = new Set(all.map((p) => p.imageId).filter(Boolean));
+    const unused = ids.filter((id) => !used.has(id));
+    for (const id of unused) await this.images.delete(id);
+    return unused.length;
+  }
+
+  /** The product (other than `exceptProductId`) that already uses `slug`, if any. */
+  private async slugOwner(slug: string, exceptProductId?: string): Promise<Product | null> {
+    const owner = await this.products.findBySlug(slug);
+    return owner && owner.id !== exceptProductId ? owner : null;
+  }
+
+  private async assertSlugFree(slug: string, exceptProductId?: string): Promise<void> {
+    const owner = await this.slugOwner(slug, exceptProductId);
+    if (owner) {
+      throw new ValidationError(
+        `“${slug}” adresini “${owner.name}” ürünü kullanıyor. Başka bir slug yazın ya da alanı boş bırakın.`,
+      );
+    }
   }
 
   async uploadImage(bytes: Buffer, _clientType: string): Promise<string> {

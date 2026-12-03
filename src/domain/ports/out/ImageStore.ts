@@ -16,4 +16,8 @@ export interface ImageStore {
   /** Fetch an image's bytes + content type, or null if it does not exist. */
   get(id: string): Promise<StoredImage | null>;
   delete(id: string): Promise<void>;
+  /** True if an image with this id exists (no bytes are read). */
+  exists(id: string): Promise<boolean>;
+  /** Ids of all images stored before `cutoff` — for removing unused uploads. */
+  listIdsCreatedBefore(cutoff: Date): Promise<string[]>;
 }

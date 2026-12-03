@@ -18,4 +18,15 @@ export interface CatalogAdmin {
   uploadImage(bytes: Buffer, contentType: string): Promise<string>;
   /** Next order value to append a new product within its category. */
   nextOrder(category: Product['category']): Promise<number>;
+  /** `base`, or `base-2`, `base-3`, … — the first slug no other product uses. */
+  uniqueSlug(base: string, exceptProductId?: string): Promise<string>;
+  /**
+   * True if the image exists and no product other than `productId` uses it. Guards
+   * the re-use of a photo uploaded on an earlier, failed form submit.
+   */
+  canReuseImage(imageId: string, productId?: string): Promise<boolean>;
+  /** Delete the image unless a product uses it (a replaced, never-saved upload). */
+  discardImageIfUnused(imageId: string): Promise<void>;
+  /** Delete images stored before `cutoff` that no product uses. Returns the count. */
+  purgeUnusedImages(cutoff: Date): Promise<number>;
 }

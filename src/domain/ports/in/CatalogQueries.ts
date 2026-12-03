@@ -19,4 +19,6 @@ export interface CatalogQueries {
   listByCategory(category: ProductCategory, locale: Locale): Promise<Product[]>;
   /** A single piece by its slug, or null if it does not exist. */
   getBySlug(slug: string, locale: Locale): Promise<Product | null>;
+  /** The piece that used this slug before a rename, or null (for redirects). */
+  getByPreviousSlug(slug: string, locale: Locale): Promise<Product | null>;
 }

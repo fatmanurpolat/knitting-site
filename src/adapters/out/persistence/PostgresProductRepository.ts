@@ -131,6 +131,15 @@ export class PostgresProductRepository implements ProductRepository {
     return rows[0] ? toProduct(rows[0]) : null;
   }
 
+  async findByPreviousSlug(slug: string): Promise<Product | null> {
+    const { rows } = await this.pool.query<Row>(
+      `${BASE_SELECT} WHERE p.id = (SELECT product_id FROM product_previous_slugs WHERE slug = $1)
+       GROUP BY p.id`,
+      [slug],
+    );
+    return rows[0] ? toProduct(rows[0]) : null;
+  }
+
   async create(input: ProductInput): Promise<Product> {
     const tr = input.translations[DEFAULT_LOCALE];
     const client = await this.pool.connect();
@@ -144,6 +153,8 @@ export class PostgresProductRepository implements ProductRepository {
          input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order],
       );
       const id = rows[0]!.id;
+      // The slug is live again: it no longer redirects to the product that used it before.
+      await client.query('DELETE FROM product_previous_slugs WHERE slug = $1', [input.slug]);
       await upsertTranslations(client, id, input);
       await client.query('COMMIT');
       return (await this.findById(id))!;
@@ -161,6 +172,11 @@ export class PostgresProductRepository implements ProductRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const before = await client.query<{ slug: string }>(
+        'SELECT slug FROM products WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      const oldSlug = before.rows[0]?.slug;
       const res = await client.query(
         `UPDATE products SET
            slug=$2, category=$3, name=$4, description=$5, price_cents=$6, currency=$7,
@@ -173,6 +189,15 @@ export class PostgresProductRepository implements ProductRepository {
         await client.query('ROLLBACK');
         return null;
       }
+      if (oldSlug && oldSlug !== input.slug) {
+        // Remember the old slug so its links redirect to the new URL.
+        await client.query(
+          `INSERT INTO product_previous_slugs (slug, product_id) VALUES ($1, $2)
+           ON CONFLICT (slug) DO UPDATE SET product_id = EXCLUDED.product_id, created_at = now()`,
+          [oldSlug, id],
+        );
+      }
+      await client.query('DELETE FROM product_previous_slugs WHERE slug = $1', [input.slug]);
       await upsertTranslations(client, id, input);
       await client.query('COMMIT');
       return this.findById(id);

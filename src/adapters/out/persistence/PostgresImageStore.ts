@@ -29,4 +29,18 @@ export class PostgresImageStore implements ImageStore {
     if (!UUID_RE.test(id)) return;
     await this.pool.query('DELETE FROM images WHERE id = $1', [id]);
   }
+
+  async exists(id: string): Promise<boolean> {
+    if (!UUID_RE.test(id)) return false;
+    const { rowCount } = await this.pool.query('SELECT 1 FROM images WHERE id = $1', [id]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  async listIdsCreatedBefore(cutoff: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      'SELECT id FROM images WHERE created_at < $1',
+      [cutoff],
+    );
+    return rows.map((r) => r.id);
+  }
 }

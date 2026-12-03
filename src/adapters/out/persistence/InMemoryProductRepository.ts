@@ -12,6 +12,8 @@ import { CATALOG_SEED } from './catalog.seed';
  */
 export class InMemoryProductRepository implements ProductRepository {
   private readonly items: Product[];
+  /** Old slug → product id, recorded when a product's slug changes. */
+  private readonly previousSlugs = new Map<string, string>();
 
   constructor(seed: readonly Product[] = CATALOG_SEED) {
     this.items = seed.map((p) => ({ ...p }));
@@ -38,6 +40,11 @@ export class InMemoryProductRepository implements ProductRepository {
     return this.items.find((p) => p.id === id) ?? null;
   }
 
+  async findByPreviousSlug(slug: string): Promise<Product | null> {
+    const id = this.previousSlugs.get(slug);
+    return id ? this.findById(id) : null;
+  }
+
   async create(input: ProductInput): Promise<Product> {
     // Mirror the Postgres UNIQUE(slug) constraint so both backends agree.
     if (this.items.some((p) => p.slug === input.slug)) {
@@ -45,6 +52,7 @@ export class InMemoryProductRepository implements ProductRepository {
     }
     const product = toProduct(randomUUID(), input);
     this.items.push(product);
+    this.previousSlugs.delete(input.slug);
     return product;
   }
 
@@ -54,8 +62,11 @@ export class InMemoryProductRepository implements ProductRepository {
     if (this.items.some((p) => p.slug === input.slug && p.id !== id)) {
       throw new Error(`slug already exists: ${input.slug}`);
     }
+    const oldSlug = this.items[idx]!.slug;
     const updated = toProduct(id, input);
     this.items[idx] = updated;
+    if (oldSlug !== input.slug) this.previousSlugs.set(oldSlug, id);
+    this.previousSlugs.delete(input.slug);
     return updated;
   }
 
@@ -63,6 +74,9 @@ export class InMemoryProductRepository implements ProductRepository {
     const idx = this.items.findIndex((p) => p.id === id);
     if (idx === -1) return false;
     this.items.splice(idx, 1);
+    for (const [slug, owner] of this.previousSlugs) {
+      if (owner === id) this.previousSlugs.delete(slug);
+    }
     return true;
   }
 

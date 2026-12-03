@@ -34,4 +34,9 @@ export class CatalogService implements CatalogQueries {
     const product = await this.products.findBySlug(slug);
     return product ? localizeProduct(product, locale) : null;
   }
+
+  async getByPreviousSlug(slug: string, locale: Locale): Promise<Product | null> {
+    const product = await this.products.findByPreviousSlug(slug);
+    return product ? localizeProduct(product, locale) : null;
+  }
 }

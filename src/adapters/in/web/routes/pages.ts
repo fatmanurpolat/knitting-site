@@ -3,7 +3,7 @@ import { CatalogQueries } from '../../../../domain/ports/in/CatalogQueries';
 import { AppConfig } from '../../../../infrastructure/config';
 import { Locale, LOCALES } from '../../../../domain/model/Locale';
 import { ProductCategory } from '../../../../domain/model/ProductCategory';
-import { categorySegment, localePrefix } from '../../../../i18n/urls';
+import { categorySegment, localizeHref, localePrefix, productPath } from '../../../../i18n/urls';
 import { baseViewModel, productViewData, PageKey } from '../viewModel';
 
 interface PageRouteDeps {
@@ -52,14 +52,19 @@ function registerLocalizedPages(
   });
 
   // Single-product pages hang off their category: /dolls/:slug and /bags/:slug.
-  // The route segment must match the piece's own category, so each piece has one
-  // canonical URL (a doll is never reachable under /bags/…).
+  // Each piece has one canonical URL. An old URL — a slug from before a rename,
+  // or the other category's segment after a category change — gets a permanent
+  // redirect to it, so links already shared (e.g. on Instagram) keep working.
   const renderProduct =
     (expected: ProductCategory) =>
     async (req: { params: unknown; url: string }, reply: import('fastify').FastifyReply) => {
       const { slug } = req.params as { slug: string };
       const product = await catalog.getBySlug(slug, locale);
       if (!product || product.category !== expected) {
+        const moved = product ?? (await catalog.getByPreviousSlug(slug, locale));
+        if (moved) {
+          return reply.redirect(localizeHref(locale, productPath(moved.category, moved.slug)), 301);
+        }
         reply.code(404);
         return reply.view('pages/not-found.ejs', { ...base('home'), requestedPath: req.url });
       }

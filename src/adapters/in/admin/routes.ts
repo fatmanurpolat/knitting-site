@@ -48,26 +48,79 @@ function recordFailedLogin(ip: string): void {
   }
 }
 
+/** Largest photo the dashboard accepts. The multipart limit in server.ts uses it too. */
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_MB = MAX_IMAGE_BYTES / (1024 * 1024);
+
 interface ParsedForm {
   fields: Record<string, string>;
   file?: { buffer: Buffer; mimetype: string; filename: string };
+  /** The chosen photo was larger than MAX_IMAGE_BYTES; it was cut off and dropped. */
+  fileTooLarge: boolean;
+  /** The upload broke off; `fields` holds what was read before that. */
+  failed: boolean;
 }
 
-/** Read a multipart product form: text fields + at most one uploaded file. */
+/**
+ * Read a multipart product form: text fields + at most one uploaded file. Never
+ * throws, so a bad upload re-renders the form with what the user typed instead
+ * of a bare JSON error page. Needs `throwFileSizeLimit: false` (see server.ts):
+ * an over-size file is then cut off and flagged, and the fields after it still parse.
+ */
 async function readMultipart(req: FastifyRequest): Promise<ParsedForm> {
-  const fields: Record<string, string> = {};
-  let file: ParsedForm['file'];
-  for await (const part of req.parts()) {
-    if (part.type === 'file') {
-      const buffer = await part.toBuffer();
-      if (part.filename && buffer.length > 0) {
-        file = { buffer, mimetype: part.mimetype, filename: part.filename };
+  const form: ParsedForm = { fields: {}, fileTooLarge: false, failed: false };
+  try {
+    for await (const part of req.parts()) {
+      if (part.type === 'file') {
+        const buffer = await part.toBuffer();
+        if (part.file.truncated) {
+          form.fileTooLarge = true;
+        } else if (part.filename && buffer.length > 0) {
+          form.file = { buffer, mimetype: part.mimetype, filename: part.filename };
+        }
+      } else {
+        form.fields[part.fieldname] = String(part.value ?? '');
       }
-    } else {
-      fields[part.fieldname] = String(part.value ?? '');
     }
+  } catch (err) {
+    req.log.warn({ err }, 'admin form upload failed');
+    form.failed = true;
   }
-  return { fields, file };
+  return form;
+}
+
+/**
+ * Settle the photo for a submitted form into `image.imageId`. A photo uploaded on
+ * an earlier failed submit comes back in the hidden `pendingImageId` field, so the
+ * user does not have to choose it again; a newly chosen file replaces it. Throws a
+ * ValidationError; `image.imageId` then holds the photo to show on the form again.
+ */
+async function resolveImage(
+  admin: CatalogAdmin,
+  form: ParsedForm,
+  image: { imageId: string | null },
+  productId?: string,
+): Promise<void> {
+  const pending = (form.fields.pendingImageId ?? '').trim();
+  if (pending) {
+    if (!(await admin.canReuseImage(pending, productId))) {
+      throw new ValidationError('Daha önce yüklediğiniz görsel artık yok. Görseli yeniden seçin.');
+    }
+    image.imageId = pending;
+  }
+  if (form.fileTooLarge) {
+    throw new ValidationError(
+      `Fotoğraf çok büyük. En fazla ${MAX_IMAGE_MB} MB yükleyebilirsiniz. Daha küçük bir fotoğraf seçin.`,
+    );
+  }
+  if (form.failed) {
+    throw new ValidationError('Form tam gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.');
+  }
+  if (form.file) {
+    const uploaded = await admin.uploadImage(form.file.buffer, form.file.mimetype);
+    if (pending) await admin.discardImageIfUnused(pending);
+    image.imageId = uploaded;
+  }
 }
 
 /** Build the per-locale name/description map from the form fields. */
@@ -136,7 +189,7 @@ export async function registerAdminRoutes(
   app: FastifyInstance,
   { config, admin }: AdminDeps,
 ): Promise<void> {
-  const ctx = { brandName: config.brand.name, formatPrice };
+  const ctx = { brandName: config.brand.name, formatPrice, maxImageBytes: MAX_IMAGE_BYTES };
 
   // ── public: login / logout ────────────────────────────────────────────────
   app.get<{ Querystring: { error?: string } }>('/admin/login', async (req, reply) => {
@@ -202,15 +255,25 @@ export async function registerAdminRoutes(
     });
 
     g.post('/admin/products', async (req, reply) => {
-      const { fields, file } = await readMultipart(req);
+      const form = await readMultipart(req);
+      const { fields } = form;
+      const image = { imageId: null as string | null };
       try {
-        const imageId = file ? await admin.uploadImage(file.buffer, file.mimetype) : null;
-        const input = buildInput(fields, imageId);
+        await resolveImage(admin, form, image);
+        const input = buildInput(fields, image.imageId);
+        // A slug made from the name gets a free variant ("-2") instead of an error.
+        if (!(fields.slug ?? '').trim()) input.slug = await admin.uniqueSlug(input.slug);
         if (!(fields.order ?? '').trim()) input.order = await admin.nextOrder(input.category);
         await admin.createProduct(input);
         return reply.redirect('/admin');
       } catch (err) {
-        return renderFormError(reply, err, 'new', '/admin/products', draftFromFields(fields));
+        return renderFormError(reply, err, {
+          mode: 'new',
+          action: '/admin/products',
+          product: draftFromFields(fields, image.imageId),
+          priceText: fields.price ?? '',
+          pendingImageId: image.imageId,
+        });
       }
     });
 
@@ -229,15 +292,23 @@ export async function registerAdminRoutes(
     g.post<{ Params: { id: string } }>('/admin/products/:id', async (req, reply) => {
       const existing = await admin.getById(req.params.id);
       if (!existing) return reply.redirect('/admin');
-      const { fields, file } = await readMultipart(req);
+      const form = await readMultipart(req);
+      const { fields } = form;
+      const image = { imageId: existing.imageId };
       try {
-        const imageId = file ? await admin.uploadImage(file.buffer, file.mimetype) : existing.imageId;
-        const input = buildInput(fields, imageId, existing);
+        await resolveImage(admin, form, image, existing.id);
+        const input = buildInput(fields, image.imageId, existing);
         await admin.updateProduct(existing.id, input);
         return reply.redirect('/admin');
       } catch (err) {
-        const draft = { ...draftFromFields(fields, existing.imageId), id: existing.id };
-        return renderFormError(reply, err, 'edit', `/admin/products/${existing.id}`, draft);
+        return renderFormError(reply, err, {
+          mode: 'edit',
+          action: `/admin/products/${existing.id}`,
+          product: { ...draftFromFields(fields, image.imageId), id: existing.id },
+          priceText: fields.price ?? '',
+          // Only a new, not yet saved upload travels in the hidden field.
+          pendingImageId: image.imageId !== existing.imageId ? image.imageId : null,
+        });
       }
     });
 
@@ -246,16 +317,31 @@ export async function registerAdminRoutes(
       return reply.redirect('/admin');
     });
 
+    /**
+     * Show the form again with everything the user entered: the price as typed
+     * and the photo already uploaded (kept in a hidden field), so nothing has to
+     * be entered twice.
+     */
     function renderFormError(
       reply: FastifyReply,
       err: unknown,
-      mode: 'new' | 'edit',
-      action: string,
-      product: Product,
+      view: {
+        mode: 'new' | 'edit';
+        action: string;
+        product: Product;
+        priceText: string;
+        pendingImageId: string | null;
+      },
     ) {
-      const message = err instanceof ValidationError ? err.message : 'Bir hata oluştu. Tekrar deneyin.';
+      let message: string;
+      if (err instanceof ValidationError) {
+        message = err.message;
+      } else {
+        reply.log.error({ err }, 'admin product save failed');
+        message = 'Bir hata oluştu. Tekrar deneyin.';
+      }
       reply.code(400);
-      return reply.view('admin/form.ejs', { ...ctx, mode, action, product, error: message });
+      return reply.view('admin/form.ejs', { ...ctx, ...view, error: message });
     }
   });
 }

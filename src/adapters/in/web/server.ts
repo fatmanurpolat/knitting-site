@@ -12,7 +12,7 @@ import { ImageStore } from '../../../domain/ports/out/ImageStore';
 import { AppConfig } from '../../../infrastructure/config';
 import { registerPageRoutes } from './routes/pages';
 import { registerMediaRoutes } from './routes/media';
-import { registerAdminRoutes } from '../admin/routes';
+import { MAX_IMAGE_BYTES, registerAdminRoutes } from '../admin/routes';
 import { baseViewModel } from './viewModel';
 import { localeFromPath } from '../../../i18n/urls';
 
@@ -80,7 +80,10 @@ export async function buildServer({ config, catalog, admin, images }: ServerDeps
   await app.register(fastifyCookie, { secret: config.admin.sessionSecret });
   await app.register(fastifyFormbody);
   await app.register(fastifyMultipart, {
-    limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 20 },
+    limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 20 },
+    // Cut an over-size photo off and flag it instead of throwing, so the admin
+    // form can show a Turkish message with the user's input still filled in.
+    throwFileSizeLimit: false,
   });
 
   await app.register(fastifyStatic, {

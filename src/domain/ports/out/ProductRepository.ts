@@ -15,8 +15,16 @@ export interface ProductRepository {
   findFeatured(limit?: number): Promise<Product[]>;
   findBySlug(slug: string): Promise<Product | null>;
   findById(id: string): Promise<Product | null>;
+  /**
+   * The product that used this slug before it was renamed, or null. Lets the
+   * public site redirect old links (e.g. shared on Instagram) to the new URL.
+   */
+  findByPreviousSlug(slug: string): Promise<Product | null>;
 
   // ── writes (dashboard) ─────────────────────────────────────────────────────
+  // update() must remember the old slug when the slug changes (see
+  // findByPreviousSlug); create()/update() release a remembered slug that a
+  // product now uses again.
   create(input: ProductInput): Promise<Product>;
   update(id: string, input: ProductInput): Promise<Product | null>;
   delete(id: string): Promise<boolean>;
