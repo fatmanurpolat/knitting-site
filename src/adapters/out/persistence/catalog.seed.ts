@@ -165,5 +165,6 @@ export const CATALOG_SEED: readonly Product[] = Object.freeze(
     instagramUrl: '#instagram-dm',
     featured: e.featured,
     order: e.order,
+    status: 'available' as const,
   })),
 );

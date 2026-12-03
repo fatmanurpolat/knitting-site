@@ -6,9 +6,11 @@
   var ig = (product.instagramUrl && product.instagramUrl !== '#instagram-dm')
              ? product.instagramUrl : brand.instagramUrl;
   var hasWhatsapp = brand.whatsappUrl && brand.whatsappUrl !== '#whatsapp';
+  var isSold = product.status === 'sold';
 %>
 <article class="card reveal">
-  <a class="card__media" href="<%= productHref %>" aria-label="<%= product.name %>">
+  <a class="card__media" href="<%= productHref %>" aria-label="<%= product.name %><%= isSold ? ' — ' + t.card.sold : '' %>">
+    <% if (isSold) { %><span class="badge-sold"><%= t.card.sold %></span><% } %>
     <% if (product.image) { %>
       <img src="<%= product.image %>" alt="<%= product.name %>" loading="lazy" />
     <% } else { %>
@@ -17,7 +19,9 @@
   </a>
   <div class="card__body">
     <h3 class="card__name"><a class="card__name-link" href="<%= productHref %>"><%= product.name %></a></h3>
-    <% if (product.priceCents > 0) { %>
+    <% if (isSold) { %>
+      <p class="card__price card__price--sold"><%= t.card.sold %></p>
+    <% } else if (product.priceCents > 0) { %>
       <p class="card__price"><%= formatPrice(product.priceCents, product.currency) %></p>
     <% } %>
     <p class="card__desc"><%= product.description %></p>

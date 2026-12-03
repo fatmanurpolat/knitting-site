@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- On sale / sold / hidden (added after launch; existing rows become 'available').
+ALTER TABLE products ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'available'
+  CHECK (status IN ('available','sold','hidden'));
+
 CREATE INDEX IF NOT EXISTS products_category_order_idx ON products (category, sort_order);
 -- Supports the home-page featured query (WHERE featured ORDER BY sort_order).
 CREATE INDEX IF NOT EXISTS products_featured_order_idx ON products (sort_order) WHERE featured;

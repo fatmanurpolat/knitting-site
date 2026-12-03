@@ -104,5 +104,6 @@ function toProduct(id: string, input: ProductInput): Product {
     instagramUrl: input.instagramUrl,
     featured: input.featured,
     order: input.order,
+    status: input.status,
   };
 }

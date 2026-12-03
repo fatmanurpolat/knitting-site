@@ -61,6 +61,14 @@
         </label>
       </div>
 
+      <label>Durum
+        <select name="status">
+          <option value="available" <%= product.status === 'available' ? 'selected' : '' %>>Satışta</option>
+          <option value="sold" <%= product.status === 'sold' ? 'selected' : '' %>>Satıldı — sitede “Satıldı” etiketiyle görünür</option>
+          <option value="hidden" <%= product.status === 'hidden' ? 'selected' : '' %>>Gizli — sitede görünmez</option>
+        </select>
+      </label>
+
       <label>Slug (boş bırakırsan isimden üretilir)
         <input type="text" name="slug" value="<%= product.slug %>" placeholder="ornek-urun" />
       </label>

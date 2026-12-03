@@ -43,7 +43,11 @@ export interface Messages {
     gridEyebrow: string; gridTitle: string; gridAlt: string;
   };
   notFound: { eyebrow: string; title: string; leadPre: string; leadPost: string; backHome: string; seeDolls: string };
-  card: { noImage: string; shopAmazon: string; shopEtsy: string; shopGeneric: string; order: string; view: string; questions: string };
+  card: {
+    noImage: string; shopAmazon: string; shopEtsy: string; shopGeneric: string; order: string; view: string; questions: string;
+    /** Badge on a sold piece. */
+    sold: string;
+  };
   /** The single-product page. */
   product: {
     /** Back-to-category link prefix, e.g. "← ". The category name follows. */
@@ -52,6 +56,10 @@ export interface Messages {
     orderInstagram: string;
     /** Prefilled WhatsApp message. `{product}` is replaced with the piece's name. */
     waMessage: string;
+    /** Sold piece: note above the buttons, button label, and WhatsApp message. */
+    soldNote: string;
+    orderSimilar: string;
+    waMessageSold: string;
   };
 }
 
@@ -129,13 +137,16 @@ const tr: Messages = {
   },
   card: {
     noImage: 'görsel yok', shopAmazon: 'Amazon’dan al', shopEtsy: 'Etsy’den al', shopGeneric: 'Ürünü incele',
-    order: 'Sipariş için yazın', view: 'Ürünü incele', questions: 'Sorular için:',
+    order: 'Sipariş için yazın', view: 'Ürünü incele', questions: 'Sorular için:', sold: 'Satıldı',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'WhatsApp’tan sipariş ver',
     orderInstagram: 'Instagram’dan sor',
     waMessage: 'Merhaba! “{product}” ürününü sipariş etmek istiyorum.',
+    soldNote: 'Bu parça satıldı. Benzerini sizin için örebilirim.',
+    orderSimilar: 'Benzerini sipariş et',
+    waMessageSold: 'Merhaba! Satılan “{product}” ürününün benzerini sipariş etmek istiyorum.',
   },
 };
 
@@ -213,13 +224,16 @@ const en: Messages = {
   },
   card: {
     noImage: 'no image', shopAmazon: 'Buy on Amazon', shopEtsy: 'Buy on Etsy', shopGeneric: 'View the piece',
-    order: 'Message to order', view: 'View product', questions: 'Questions:',
+    order: 'Message to order', view: 'View product', questions: 'Questions:', sold: 'Sold',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'Order on WhatsApp',
     orderInstagram: 'Ask on Instagram',
     waMessage: 'Hello! I’d like to order the “{product}”.',
+    soldNote: 'This piece has been sold. I can crochet a similar one for you.',
+    orderSimilar: 'Order a similar one',
+    waMessageSold: 'Hello! I’d like to order a piece similar to the sold “{product}”.',
   },
 };
 
@@ -297,13 +311,16 @@ const de: Messages = {
   },
   card: {
     noImage: 'kein Bild', shopAmazon: 'Auf Amazon kaufen', shopEtsy: 'Auf Etsy kaufen', shopGeneric: 'Zum Produkt',
-    order: 'Zum Bestellen schreiben', view: 'Produkt ansehen', questions: 'Fragen:',
+    order: 'Zum Bestellen schreiben', view: 'Produkt ansehen', questions: 'Fragen:', sold: 'Verkauft',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'Auf WhatsApp bestellen',
     orderInstagram: 'Auf Instagram fragen',
     waMessage: 'Hallo! Ich möchte das „{product}“ bestellen.',
+    soldNote: 'Dieses Stück ist verkauft. Gern häkle ich ein ähnliches für Sie.',
+    orderSimilar: 'Ein ähnliches bestellen',
+    waMessageSold: 'Hallo! Ich möchte ein ähnliches Stück wie das verkaufte „{product}“ bestellen.',
   },
 };
 

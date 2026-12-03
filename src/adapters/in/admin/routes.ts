@@ -3,6 +3,7 @@ import { CatalogAdmin } from '../../../domain/ports/in/CatalogAdmin';
 import { AppConfig } from '../../../infrastructure/config';
 import { Product, ProductInput, slugify, toTranslations } from '../../../domain/model/Product';
 import { isProductCategory } from '../../../domain/model/ProductCategory';
+import { isProductStatus, ProductStatus } from '../../../domain/model/ProductStatus';
 import { parsePriceToCents, ValidationError } from '../../../application/AdminService';
 import { formatPrice } from '../web/viewModel';
 import { checkCredentials, clearLoginCookie, isAuthenticated, setLoginCookie } from './auth';
@@ -150,6 +151,9 @@ function buildInput(
   const slug = (fields.slug ?? '').trim()
     ? slugify(fields.slug!)
     : slugify(existing?.slug || translations.tr.name);
+  const statusRaw = (fields.status ?? existing?.status ?? 'available').trim();
+  if (!isProductStatus(statusRaw)) throw new ValidationError('Durum geçersiz.');
+
   const orderRaw = (fields.order ?? '').trim();
   const order = orderRaw ? Number.parseInt(orderRaw, 10) : existing?.order ?? 0;
   if (!Number.isFinite(order)) throw new ValidationError('Sıra sayısı geçersiz.');
@@ -165,6 +169,7 @@ function buildInput(
     instagramUrl: (fields.instagramUrl ?? '').trim(),
     featured: ['on', 'true', '1'].includes(fields.featured ?? ''),
     order,
+    status: statusRaw,
   };
 }
 
@@ -186,6 +191,7 @@ function draftFromFields(fields: Record<string, string> = {}, imageId: string | 
     instagramUrl: fields.instagramUrl ?? '',
     featured: ['on', 'true', '1'].includes(fields.featured ?? ''),
     order: Number.parseInt(fields.order ?? '', 10) || 0,
+    status: (isProductStatus(fields.status ?? '') ? fields.status : 'available') as ProductStatus,
   };
 }
 

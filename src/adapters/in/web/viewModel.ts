@@ -144,8 +144,9 @@ export function buildOrderLinks(
   if (!NO_WHATSAPP.has(brand.whatsappUrl)) {
     // Replacement-function form so a '$' in the product name is not interpreted
     // as a special replacement pattern ($&, $', $$, …).
+    const template = product.status === 'sold' ? t.product.waMessageSold : t.product.waMessage;
     const message =
-      t.product.waMessage.replace('{product}', () => product.name) +
+      template.replace('{product}', () => product.name) +
       (productUrl ? `\n${productUrl}` : '');
     const sep = brand.whatsappUrl.includes('?') ? '&' : '?';
     whatsapp = `${brand.whatsappUrl}${sep}text=${encodeURIComponent(message)}`;

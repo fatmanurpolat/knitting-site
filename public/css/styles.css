@@ -545,7 +545,7 @@ button:focus-visible,
   transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
 }
 .card:hover { transform: translateY(-6px); box-shadow: var(--shadow); }
-.card__media { display: block; aspect-ratio: 1 / 1; overflow: hidden; background: var(--tint); }
+.card__media { display: block; position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: var(--tint); }
 .card__media img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s var(--ease); }
 .card:hover .card__media img { transform: scale(1.05); }
 .card__body { padding: 1.4rem 1.5rem 1.6rem; display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
@@ -599,6 +599,7 @@ button:focus-visible,
   align-items: center;
 }
 .product__media {
+  position: relative;
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--tint);
@@ -643,7 +644,7 @@ button:focus-visible,
 
 /* ---- home photo gallery ------------------------------------------------- */
 .gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; }
-.gallery__item { display: block; border-radius: var(--radius); overflow: hidden; aspect-ratio: 3 / 4; box-shadow: var(--shadow); }
+.gallery__item { display: block; position: relative; border-radius: var(--radius); overflow: hidden; aspect-ratio: 3 / 4; box-shadow: var(--shadow); }
 .gallery__item img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s var(--ease); }
 .gallery__item:hover img { transform: scale(1.06); }
 
@@ -836,3 +837,23 @@ button:focus-visible,
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ---- sold pieces --------------------------------------------------------- */
+/* A sold piece stays on the site with a badge; visitors can order a similar one. */
+.badge-sold {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 1;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.35em 0.75em;
+  border-radius: 999px;
+}
+.card__price--sold,
+.product__price--sold { color: var(--muted); }
+.product__sold-note { margin: 0; font-weight: 600; color: var(--ink); }

@@ -104,3 +104,9 @@
 /* ---- notices ------------------------------------------------------------- */
 .notice { background: var(--tint); border: 1px solid var(--line); padding: 0.75em 1em; border-radius: 10px; font-size: 0.95rem; margin: 0 0 1.25rem; }
 .notice--action { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+/* ---- product status ------------------------------------------------------ */
+.status { display: inline-block; padding: 0.2em 0.65em; border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+.status--available { background: #e6f4ea; color: #1e6b34; }
+.status--sold { background: var(--ink); color: var(--cream); }
+.status--hidden { background: #eee; color: #555; }

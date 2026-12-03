@@ -10,6 +10,7 @@
     // Back to the piece's category listing (Toys / Bags).
     var backHref = href(product.category === 'bag' ? '/bags' : '/dolls');
     var backLabel = product.category === 'bag' ? t.nav.bags : t.nav.dolls;
+    var isSold = product.status === 'sold';
   %>
   <main>
     <section class="section product-page">
@@ -18,6 +19,7 @@
 
         <div class="product reveal">
           <div class="product__media">
+            <% if (isSold) { %><span class="badge-sold"><%= t.card.sold %></span><% } %>
             <% if (product.image) { %>
               <img src="<%= product.image %>" alt="<%= product.name %>" />
             <% } else { %>
@@ -28,19 +30,22 @@
           <div class="product__info">
             <p class="eyebrow"><%= backLabel %></p>
             <h1 class="product__name"><%= product.name %></h1>
-            <% if (product.priceCents > 0) { %>
+            <% if (isSold) { %>
+              <p class="product__price product__price--sold"><%= t.card.sold %></p>
+            <% } else if (product.priceCents > 0) { %>
               <p class="product__price"><%= formatPrice(product.priceCents, product.currency) %></p>
             <% } %>
             <p class="product__desc"><%= product.description %></p>
+            <% if (isSold) { %><p class="product__sold-note"><%= t.product.soldNote %></p><% } %>
 
             <!-- Order this specific piece: WhatsApp carries a prefilled message
                  naming the piece; Instagram opens its post/profile. -->
             <div class="product__actions">
               <% if (orderLinks.whatsapp) { %>
-                <a class="btn" href="<%= orderLinks.whatsapp %>" target="_blank" rel="noopener"><%= t.product.orderWhatsapp %></a>
+                <a class="btn" href="<%= orderLinks.whatsapp %>" target="_blank" rel="noopener"><%= isSold ? t.product.orderSimilar : t.product.orderWhatsapp %></a>
               <% } %>
               <a class="btn <%= orderLinks.whatsapp ? 'btn--ghost' : '' %>" href="<%= orderLinks.instagram %>" target="_blank" rel="noopener"><%= t.product.orderInstagram %></a>
-              <% if (orderLinks.shop) { %>
+              <% if (orderLinks.shop && !isSold) { %>
                 <a class="btn btn--ghost" href="<%= orderLinks.shop.href %>" target="_blank" rel="noopener"><%= orderLinks.shop.label %></a>
               <% } %>
             </div>

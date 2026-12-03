@@ -1,5 +1,6 @@
 import { ProductCategory } from './ProductCategory';
 import { DEFAULT_LOCALE, Locale, LOCALES } from './Locale';
+import { ProductStatus } from './ProductStatus';
 
 /** A product's name + description in one language. */
 export interface LocalizedText {
@@ -44,6 +45,8 @@ export interface Product {
   readonly featured: boolean;
   /** Ordering hint within its category (ascending). */
   readonly order: number;
+  /** On sale, sold, or hidden from the public site. */
+  readonly status: ProductStatus;
 }
 
 /**
@@ -62,6 +65,7 @@ export interface ProductInput {
   instagramUrl: string;
   featured: boolean;
   order: number;
+  status: ProductStatus;
 }
 
 /**

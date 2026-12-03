@@ -17,6 +17,7 @@ interface Row {
   instagram_url: string;
   featured: boolean;
   sort_order: number;
+  status: Product['status'];
   /** jsonb: { en?: {name,description}, de?: {name,description} } — Turkish lives in name/description. */
   translations: Record<string, { name?: string; description?: string }> | null;
 }
@@ -25,7 +26,7 @@ interface Row {
 // languages come from product_translations, folded into a jsonb map per row.
 const BASE_SELECT = `
   SELECT p.id, p.slug, p.category, p.name, p.description, p.price_cents, p.currency,
-         p.image_id, p.etsy_url, p.instagram_url, p.featured, p.sort_order,
+         p.image_id, p.etsy_url, p.instagram_url, p.featured, p.sort_order, p.status,
          COALESCE(
            jsonb_object_agg(t.locale, jsonb_build_object('name', t.name, 'description', t.description))
              FILTER (WHERE t.locale IS NOT NULL),
@@ -57,6 +58,7 @@ function toProduct(r: Row): Product {
     instagramUrl: r.instagram_url,
     featured: r.featured,
     order: r.sort_order,
+    status: r.status,
   };
 }
 
@@ -146,11 +148,11 @@ export class PostgresProductRepository implements ProductRepository {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO products (slug, category, name, description, price_cents, currency, image_id, etsy_url, instagram_url, featured, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        `INSERT INTO products (slug, category, name, description, price_cents, currency, image_id, etsy_url, instagram_url, featured, sort_order, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING id`,
         [input.slug, input.category, tr.name, tr.description, input.priceCents, input.currency,
-         input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order],
+         input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order, input.status],
       );
       const id = rows[0]!.id;
       // The slug is live again: it no longer redirects to the product that used it before.
@@ -180,10 +182,11 @@ export class PostgresProductRepository implements ProductRepository {
       const res = await client.query(
         `UPDATE products SET
            slug=$2, category=$3, name=$4, description=$5, price_cents=$6, currency=$7,
-           image_id=$8, etsy_url=$9, instagram_url=$10, featured=$11, sort_order=$12, updated_at=now()
+           image_id=$8, etsy_url=$9, instagram_url=$10, featured=$11, sort_order=$12, status=$13,
+           updated_at=now()
          WHERE id=$1`,
         [id, input.slug, input.category, tr.name, tr.description, input.priceCents, input.currency,
-         input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order],
+         input.imageId, input.etsyUrl, input.instagramUrl, input.featured, input.order, input.status],
       );
       if ((res.rowCount ?? 0) === 0) {
         await client.query('ROLLBACK');

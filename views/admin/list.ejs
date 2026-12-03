@@ -34,7 +34,7 @@
       <div class="table-wrap">
         <table class="admin-table">
           <thead>
-            <tr><th>Görsel</th><th>Ürün</th><th>Kategori</th><th>Fiyat</th><th>Öne çıkan</th><th>Sıra</th><th></th></tr>
+            <tr><th>Görsel</th><th>Ürün</th><th>Kategori</th><th>Fiyat</th><th>Durum</th><th>Öne çıkan</th><th>Sıra</th><th></th></tr>
           </thead>
           <tbody>
             <% products.forEach(function (p) { %>
@@ -48,6 +48,7 @@
                 </td>
                 <td><%= p.category === 'bag' ? 'Çanta' : 'Oyuncak' %></td>
                 <td><%= p.priceCents > 0 ? formatPrice(p.priceCents, p.currency) : '—' %></td>
+                <td><span class="status status--<%= p.status %>"><%= { available: 'Satışta', sold: 'Satıldı', hidden: 'Gizli' }[p.status] %></span></td>
                 <td><%= p.featured ? '★' : '' %></td>
                 <td class="muted"><%= p.order %></td>
                 <td class="cell-actions">
