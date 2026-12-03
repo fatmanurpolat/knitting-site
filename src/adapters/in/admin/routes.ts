@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { CatalogAdmin } from '../../../domain/ports/in/CatalogAdmin';
+import { CatalogAdmin, ProductPatch } from '../../../domain/ports/in/CatalogAdmin';
 import { AppConfig } from '../../../infrastructure/config';
 import { Product, ProductInput, slugify, toTranslations } from '../../../domain/model/Product';
 import { isProductCategory } from '../../../domain/model/ProductCategory';
@@ -173,6 +173,35 @@ function buildInput(
   };
 }
 
+/** Where to go after a quick change: only an /admin page, never another site. */
+function safeBackUrl(raw: string | undefined): string {
+  const url = (raw ?? '').trim();
+  return /^\/admin(?:[/?#]|$)/.test(url) && !url.startsWith('//') ? url : '/admin';
+}
+
+/** One-off message parameters of the list page; not kept when coming back to it. */
+const NOTICE_PARAMS = new Set(['updated', 'quickError', 'optimized', 'saved']);
+
+/** The list page URL with its current filters, without the one-off messages. */
+function listUrl(query: Record<string, unknown>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (!NOTICE_PARAMS.has(key) && typeof value === 'string' && value) params.set(key, value);
+  }
+  const qs = params.toString();
+  return qs ? `/admin?${qs}` : '/admin';
+}
+
+function withParam(url: string, key: string, value: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+}
+
+/** Cents → the price as the user types it: "250" or "250,50". */
+function priceInput(cents: number): string {
+  if (!cents) return '';
+  return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace('.', ',');
+}
+
 /** A blank product for the "new" form / for re-rendering after a validation error. */
 function draftFromFields(fields: Record<string, string> = {}, imageId: string | null = null): Product {
   const translations = translationsFromFields(fields);
@@ -249,9 +278,12 @@ export async function registerAdminRoutes(
       }
     });
 
-    g.get<{ Querystring: { optimized?: string; saved?: string } }>('/admin', async (req, reply) => {
+    g.get<{ Querystring: { optimized?: string; saved?: string; updated?: string; quickError?: string } }>('/admin', async (req, reply) => {
       const [products, largeImages] = await Promise.all([admin.listAll(), admin.countLargeImages()]);
-      let notice: string | null = null;
+      const updatedId = req.query.updated ?? null;
+      const updatedProduct = updatedId ? products.find((p) => p.id === updatedId) : undefined;
+      let notice: string | null = updatedProduct ? `“${updatedProduct.name}” güncellendi.` : null;
+      const quickError = req.query.quickError ? String(req.query.quickError).slice(0, 200) : null;
       if (req.query.optimized !== undefined) {
         const count = Number.parseInt(req.query.optimized, 10) || 0;
         const savedMb = (Number.parseInt(req.query.saved ?? '', 10) || 0) / (1024 * 1024);
@@ -259,7 +291,16 @@ export async function registerAdminRoutes(
           ? `${count} fotoğraf küçültüldü, ${savedMb.toFixed(1).replace('.', ',')} MB yer açıldı.`
           : 'Küçültülecek fotoğraf bulunamadı.';
       }
-      return reply.view('admin/list.ejs', { ...ctx, products, largeImages, notice });
+      return reply.view('admin/list.ejs', {
+        ...ctx,
+        products,
+        largeImages,
+        notice,
+        quickError,
+        updatedId,
+        backUrl: listUrl(req.query),
+        priceInput,
+      });
     });
 
     // Shrink photos stored before upload-time resizing existed (same ids, so
@@ -336,6 +377,31 @@ export async function registerAdminRoutes(
         });
       }
     });
+
+    // ── quick changes from the product list (plain forms; admin.js only
+    //    auto-submits the status select) ──────────────────────────────────────
+    g.post<{ Params: { id: string }; Body: Record<string, string | undefined> }>(
+      '/admin/products/:id/quick',
+      async (req, reply) => {
+        const body = req.body ?? {};
+        const back = safeBackUrl(body.back);
+        const patch: ProductPatch = {};
+        try {
+          if (body.featured !== undefined) patch.featured = body.featured === 'on';
+          if (body.status !== undefined) {
+            if (!isProductStatus(body.status)) throw new ValidationError('Durum geçersiz.');
+            patch.status = body.status;
+          }
+          if (body.price !== undefined) patch.priceCents = parsePriceToCents(body.price);
+          const updated = await admin.patchProduct(req.params.id, patch);
+          if (!updated) return reply.redirect(back);
+          return reply.redirect(withParam(back, 'updated', updated.id) + `#p-${updated.id}`);
+        } catch (err) {
+          if (!(err instanceof ValidationError)) throw err;
+          return reply.redirect(withParam(back, 'quickError', err.message) + `#p-${req.params.id}`);
+        }
+      },
+    );
 
     g.post<{ Params: { id: string } }>('/admin/products/:id/delete', async (req, reply) => {
       await admin.deleteProduct(req.params.id);

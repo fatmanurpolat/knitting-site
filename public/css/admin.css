@@ -39,8 +39,11 @@
 .admin-table tr:last-child td { border-bottom: 0; }
 .cell-thumb img { width: 54px; height: 54px; object-fit: cover; border-radius: 10px; display: block; }
 .cell-thumb .noimg { color: var(--muted); }
-.cell-actions { display: flex; gap: 0.5rem; align-items: center; white-space: nowrap; }
-.cell-actions form { margin: 0; }
+/* The flex box sits inside the cell: display:flex on a <td> takes it out of the
+   table layout, so its border no longer lines up with the row. */
+.cell-actions { white-space: nowrap; }
+.row-actions { display: flex; gap: 0.5rem; align-items: center; }
+.row-actions form { margin: 0; }
 
 /* ---- forms --------------------------------------------------------------- */
 .stack { display: flex; flex-direction: column; gap: 1.1rem; }
@@ -110,3 +113,17 @@
 .status--available { background: #e6f4ea; color: #1e6b34; }
 .status--sold { background: var(--ink); color: var(--cream); }
 .status--hidden { background: #eee; color: #555; }
+
+/* ---- quick changes in the product list ----------------------------------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.quick { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
+.quick--price input { width: 6.5em; padding: 0.4em 0.55em; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); }
+.quick--price .btn { padding: 0.4em 0.75em; }
+.status-select { border: 0; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0.3em 0.6em; border-radius: 999px; cursor: pointer; }
+.star { background: none; border: 0; font-size: 1.4rem; line-height: 1; cursor: pointer; color: var(--muted); padding: 0.2em 0.3em; border-radius: 8px; }
+.star.is-on { color: var(--clay-deep); }
+.star:hover { background: var(--tint); }
+.star:focus-visible, .status-select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.row-name { color: inherit; text-decoration: none; }
+.row-name:hover { color: var(--clay-text); }
+.admin-table tr.is-updated td { background: var(--tint); }

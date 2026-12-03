@@ -126,6 +126,9 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
 - **Status** per product: *Satışta* (on sale), *Satıldı* (sold: stays on the
   site with a "Satıldı" badge; the WhatsApp button asks for a similar piece) or
   *Gizli* (hidden: not on the site, the static export or the home page).
+- **Quick changes in the product list:** the star toggles *featured*, the
+  status select saves on change, and the price field saves with *Kaydet* or
+  Enter. They are plain forms, so they also work without JavaScript.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

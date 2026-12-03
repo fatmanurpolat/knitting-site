@@ -21,6 +21,7 @@
     </div>
 
     <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+    <% if (quickError) { %><p class="auth-error" role="alert"><%= quickError %></p><% } %>
     <% if (largeImages > 0) { %>
       <form class="notice notice--action" method="post" action="/admin/images/optimize">
         <span><%= largeImages %> fotoğraf 1 MB'tan büyük. Küçültülürse sayfalar daha hızlı açılır; fotoğraflar ürünlerde kalır.</span>
@@ -38,32 +39,13 @@
           </thead>
           <tbody>
             <% products.forEach(function (p) { %>
-              <tr>
-                <td class="cell-thumb">
-                  <% if (p.image) { %><img src="<%= p.image %>" alt="<%= p.name %>" /><% } else { %><span class="noimg">—</span><% } %>
-                </td>
-                <td>
-                  <strong><%= p.name %></strong><br />
-                  <span class="muted mono"><%= p.slug %></span>
-                </td>
-                <td><%= p.category === 'bag' ? 'Çanta' : 'Oyuncak' %></td>
-                <td><%= p.priceCents > 0 ? formatPrice(p.priceCents, p.currency) : '—' %></td>
-                <td><span class="status status--<%= p.status %>"><%= { available: 'Satışta', sold: 'Satıldı', hidden: 'Gizli' }[p.status] %></span></td>
-                <td><%= p.featured ? '★' : '' %></td>
-                <td class="muted"><%= p.order %></td>
-                <td class="cell-actions">
-                  <a class="btn btn--sm btn--ghost" href="/admin/products/<%= p.id %>/edit">Düzenle</a>
-                  <form method="post" action="/admin/products/<%= p.id %>/delete"
-                        onsubmit="return confirm('“<%= p.name.replace(/'/g, ' ') %>” silinsin mi?');">
-                    <button class="btn btn--sm btn--danger" type="submit">Sil</button>
-                  </form>
-                </td>
-              </tr>
+              <%- include('_row', { p: p }) %>
             <% }); %>
           </tbody>
         </table>
       </div>
     <% } %>
   </main>
+  <script src="/js/admin.js" defer></script>
 </body>
 </html>

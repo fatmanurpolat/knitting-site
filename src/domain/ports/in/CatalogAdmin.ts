@@ -1,5 +1,8 @@
 import { Product, ProductInput } from '../../model/Product';
 
+/** The fields the product list can change in place. */
+export type ProductPatch = Partial<Pick<ProductInput, 'featured' | 'status' | 'priceCents'>>;
+
 /**
  * Driving (inbound) port for the dashboard — the write side of the catalog.
  *
@@ -14,6 +17,8 @@ export interface CatalogAdmin {
   createProduct(input: ProductInput): Promise<Product>;
   updateProduct(id: string, input: ProductInput): Promise<Product | null>;
   deleteProduct(id: string): Promise<boolean>;
+  /** Change a few fields from the product list (one click / one field). */
+  patchProduct(id: string, patch: ProductPatch): Promise<Product | null>;
   /** Store an uploaded image, returning its id (for ProductInput.imageId). */
   uploadImage(bytes: Buffer, contentType: string): Promise<string>;
   /** Next order value to append a new product within its category. */

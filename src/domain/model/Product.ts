@@ -68,6 +68,23 @@ export interface ProductInput {
   status: ProductStatus;
 }
 
+/** The editable fields of an existing product — the start point for a partial change. */
+export function toProductInput(product: Product): ProductInput {
+  return {
+    slug: product.slug,
+    category: product.category,
+    translations: product.translations,
+    priceCents: product.priceCents,
+    currency: product.currency,
+    imageId: product.imageId,
+    etsyUrl: product.etsyUrl,
+    instagramUrl: product.instagramUrl,
+    featured: product.featured,
+    order: product.order,
+    status: product.status,
+  };
+}
+
 /**
  * Build a full per-locale record from partial input, trimming values and
  * guaranteeing every locale has an entry (blank where not provided).

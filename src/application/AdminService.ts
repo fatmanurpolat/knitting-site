@@ -2,7 +2,8 @@ import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ImageProcessor } from '../domain/ports/out/ImageProcessor';
-import { Product, ProductInput } from '../domain/model/Product';
+import { Product, ProductInput, toProductInput } from '../domain/model/Product';
+import { ProductPatch } from '../domain/ports/in/CatalogAdmin';
 import { ProductCategory } from '../domain/model/ProductCategory';
 
 export class ValidationError extends Error {
@@ -83,6 +84,12 @@ export class AdminService implements CatalogAdmin {
       await this.images.delete(existing.imageId);
     }
     return updated;
+  }
+
+  async patchProduct(id: string, patch: ProductPatch): Promise<Product | null> {
+    const existing = await this.products.findById(id);
+    if (!existing) return null;
+    return this.products.update(id, { ...toProductInput(existing), ...patch });
   }
 
   async deleteProduct(id: string): Promise<boolean> {
