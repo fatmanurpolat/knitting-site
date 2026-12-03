@@ -6,6 +6,8 @@ import { Locale, LOCALES } from '../../../domain/model/Locale';
 import { getMessages, Messages } from '../../../i18n/messages';
 import { localizeHref, productPath } from '../../../i18n/urls';
 import { Product } from '../../../domain/model/Product';
+import { EMPTY_SITE_SETTINGS, SITE_PHOTO_SLOTS, SitePhotoSlot, SiteSettings } from '../../../domain/model/SiteSettings';
+import { applyTextOverrides } from '../../../i18n/editableTexts';
 
 export type PageKey = 'home' | 'story' | 'dolls' | 'bags' | 'contact';
 
@@ -59,6 +61,33 @@ export interface BaseViewModel {
   assetVersion: string;
   /** Cloudflare Web Analytics beacon token ('' ⇒ no analytics script). */
   analyticsToken: string;
+  /** Photo slot → URL of the picture to show: the owner's photo or the built-in one. */
+  sitePhotos: Record<SitePhotoSlot, string>;
+}
+
+/** The pictures shipped in /public/images, used until the owner uploads their own. */
+export const DEFAULT_SITE_PHOTOS: Record<SitePhotoSlot, string> = {
+  hero: '/images/hero-monkey.jpeg',
+  storyPortrait: '/images/story-portrait.png',
+  storyProcess1: '/images/story-process-1.png',
+  storyProcess2: '/images/story-process-2.png',
+  storyProcess3: '/images/story-process-3.jpeg',
+};
+
+/** Photo slot → URL of the picture to show (the owner's photo or the built-in one). */
+export function sitePhotoUrls(settings: SiteSettings = EMPTY_SITE_SETTINGS): Record<SitePhotoSlot, string> {
+  return Object.fromEntries(
+    SITE_PHOTO_SLOTS.map((slot) => {
+      const id = settings.photos[slot];
+      return [slot, id ? `/media/${id}` : DEFAULT_SITE_PHOTOS[slot]];
+    }),
+  ) as Record<SitePhotoSlot, string>;
+}
+
+/** The brand details with the owner's dashboard changes applied. */
+export function effectiveBrand(config: AppConfig, settings: SiteSettings = EMPTY_SITE_SETTINGS): AppConfig['brand'] {
+  const overrides = Object.fromEntries(Object.entries(settings.brand).filter(([, v]) => !!v));
+  return { ...config.brand, ...overrides };
 }
 
 /**
@@ -165,8 +194,7 @@ export function buildOrderLinks(
 export function productViewData(
   product: Product,
   config: AppConfig,
-  locale: Locale,
-  t: Messages,
+  view: Pick<BaseViewModel, 'locale' | 't' | 'brand'>,
 ): {
   product: Product;
   orderLinks: OrderLinks;
@@ -174,6 +202,7 @@ export function productViewData(
   metaDescription: string;
   ogImage: string;
 } {
+  const { locale, t, brand } = view;
   const productUrl = config.siteUrl
     ? config.siteUrl + localizeHref(locale, productPath(product.category, product.slug))
     : '';
@@ -185,7 +214,7 @@ export function productViewData(
       : '';
   return {
     product,
-    orderLinks: buildOrderLinks(product, config.brand, t, productUrl),
+    orderLinks: buildOrderLinks(product, brand, t, productUrl),
     metaTitle: product.name,
     metaDescription: product.description,
     ogImage,
@@ -197,8 +226,9 @@ export function baseViewModel(
   activePage: PageKey,
   year: number,
   locale: Locale,
+  settings: SiteSettings = EMPTY_SITE_SETTINGS,
 ): BaseViewModel {
-  const t = getMessages(locale);
+  const t = applyTextOverrides(getMessages(locale), settings.texts[locale]);
   const nav: NavItem[] = PAGE_ORDER.map((key) => ({
     key,
     href: localizeHref(locale, PAGE_PATH[key]),
@@ -211,7 +241,7 @@ export function baseViewModel(
     active: l === locale,
   }));
   return {
-    brand: config.brand,
+    brand: effectiveBrand(config, settings),
     locale,
     t,
     activePage,
@@ -222,5 +252,6 @@ export function baseViewModel(
     formatPrice: makeFormatPrice(locale),
     assetVersion: assetVersion(config.publicDir),
     analyticsToken: config.analytics.cloudflareToken,
+    sitePhotos: sitePhotoUrls(settings),
   };
 }

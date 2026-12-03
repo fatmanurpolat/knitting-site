@@ -44,20 +44,22 @@ can be added later once there's traction.
 ```
 src/
 ├── domain/                     the core — no framework, no I/O
-│   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus
+│   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus, SiteSettings
 │   └── ports/
-│       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes)
+│       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes) · SiteSettingsAdmin
 │       └── out/ ProductRepository (reads+writes) · ImageStore (bytes) · ImageProcessor (resize)
+│                · SettingsRepository (site settings)
 ├── application/
 │   ├── CatalogService.ts       reads; implements CatalogQueries
-│   └── AdminService.ts         writes/validation; implements CatalogAdmin
+│   ├── AdminService.ts         writes/validation; implements CatalogAdmin
+│   └── SiteSettingsService.ts  brand/texts/photos overrides; implements SiteSettingsAdmin
 ├── adapters/
 │   ├── in/web/                 DRIVING: Fastify + EJS (pages, /media/:id)
 │   ├── in/admin/               DRIVING: single-user dashboard (auth, CRUD, upload)
 │   ├── in/static-site/         DRIVING: renders EJS → static HTML (no-DB mode)
 │   └── out/persistence/        DRIVEN adapters
-│       ├── Postgres{ProductRepository,ImageStore}.ts + db.ts (migrate/seed)
-│       ├── InMemory{ProductRepository,ImageStore}.ts   (no-DB fallback)
+│       ├── Postgres{ProductRepository,ImageStore,SettingsRepository}.ts + db.ts (migrate/seed)
+│       ├── InMemory{ProductRepository,ImageStore,SettingsRepository}.ts   (no-DB fallback)
 │       └── catalog.seed.ts     starter catalog (+ image files → DB on seed)
 └── infrastructure/
     ├── config.ts               env → typed config (brand, db, admin)
@@ -148,6 +150,18 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
   the notice offers *Geri al* (undo). The *Çöp kutusu* page restores or
   deletes for good. Products are deleted for good, with their photos, 30 days
   after they were trashed (the app's 6-hourly cleanup).
+- **Site ayarları** (site settings, link in the top bar):
+  - *Marka ve fotoğraflar*: brand name, Instagram (user name or link), WhatsApp
+    number and e-mail. They replace the `BRAND_*` values on every page and in
+    the order buttons. The site's own photos (home hero, the story portrait and
+    the three "how it is made" steps): choosing a file uploads it at once;
+    *Varsayılana dön* brings the shipped picture back.
+  - *Sayfa metinleri*: the texts of the home, story, dolls/bags, contact pages
+    and the footer, per language (TR/EN/DE). An emptied field goes back to the
+    built-in text. Only changed texts are stored, so later text updates in the
+    code still reach the fields you did not change.
+  - Stored in the `site_settings` table. Without a database the changes last
+    until the app restarts, and the static export uses the built-in values.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

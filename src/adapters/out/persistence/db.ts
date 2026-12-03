@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS product_translations (
   PRIMARY KEY (product_id, locale)
 );
 
+-- Site settings edited in the dashboard (brand, page texts, site photos).
+-- One jsonb row; see SiteSettings in the domain.
+CREATE TABLE IF NOT EXISTS site_settings (
+  key         text PRIMARY KEY,
+  value       jsonb NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
 -- More photos of a product after its cover (products.image_id), in display order.
 CREATE TABLE IF NOT EXISTS product_images (
   product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,

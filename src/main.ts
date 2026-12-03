@@ -16,6 +16,7 @@ async function main(): Promise<void> {
     config,
     catalog: container.catalog,
     admin: container.admin,
+    siteSettings: container.siteSettings,
     images: container.images,
   });
 

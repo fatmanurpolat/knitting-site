@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { CatalogQueries } from '../../../../domain/ports/in/CatalogQueries';
+import { SiteSettingsAdmin } from '../../../../domain/ports/in/SiteSettingsAdmin';
 import { AppConfig } from '../../../../infrastructure/config';
 import { Locale, LOCALES } from '../../../../domain/model/Locale';
 import { ProductCategory } from '../../../../domain/model/ProductCategory';
@@ -9,6 +10,7 @@ import { baseViewModel, productViewData, PageKey } from '../viewModel';
 interface PageRouteDeps {
   config: AppConfig;
   catalog: CatalogQueries;
+  siteSettings: Pick<SiteSettingsAdmin, 'current'>;
 }
 
 /**
@@ -20,9 +22,10 @@ interface PageRouteDeps {
  */
 function registerLocalizedPages(
   app: FastifyInstance,
-  { config, catalog, locale }: PageRouteDeps & { locale: Locale },
+  { config, catalog, siteSettings, locale }: PageRouteDeps & { locale: Locale },
 ): void {
-  const base = (page: PageKey) => baseViewModel(config, page, new Date().getFullYear(), locale);
+  const base = (page: PageKey) =>
+    baseViewModel(config, page, new Date().getFullYear(), locale, siteSettings.current());
 
   app.get('/', async (_req, reply) => {
     const [featured, dolls, bags] = await Promise.all([
@@ -71,7 +74,7 @@ function registerLocalizedPages(
       const view = base(categorySegment(product.category));
       return reply.view('pages/product.ejs', {
         ...view,
-        ...productViewData(product, config, locale, view.t),
+        ...productViewData(product, config, view),
       });
     };
 
@@ -81,13 +84,13 @@ function registerLocalizedPages(
 
 export async function registerPageRoutes(
   app: FastifyInstance,
-  { config, catalog }: PageRouteDeps,
+  { config, catalog, siteSettings }: PageRouteDeps,
 ): Promise<void> {
   for (const locale of LOCALES) {
     const prefix = localePrefix(locale);
     await app.register(
       async (scope) => {
-        registerLocalizedPages(scope, { config, catalog, locale });
+        registerLocalizedPages(scope, { config, catalog, siteSettings, locale });
       },
       prefix ? { prefix } : {},
     );

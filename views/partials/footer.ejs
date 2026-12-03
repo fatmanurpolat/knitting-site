@@ -4,12 +4,11 @@
     <p class="site-footer__tag script"><%= t.footer.tagline %></p>
 
     <ul class="site-footer__links">
-      <!-- Instagram/WhatsApp/e-posta site geneli config.ts (veya BRAND_* env) üzerinden ayarlanır -->
+      <!-- Instagram/WhatsApp/e-posta: Panel → Site ayarları (varsayılanlar config.ts / BRAND_* env) -->
       <li><a href="<%= brand.instagramUrl %>" target="_blank" rel="noopener">Instagram</a></li>
       <% if (brand.whatsappUrl && brand.whatsappUrl !== '#whatsapp') { %>
       <li><a href="<%= brand.whatsappUrl %>" target="_blank" rel="noopener">WhatsApp</a></li>
       <% } %>
-      <!-- E-postayı config / BRAND_EMAIL ile değiştirin ya da bu satırı silin -->
       <li><a href="mailto:<%= brand.email %>"><%= t.footer.email %></a></li>
       <li><a href="<%= href('/contact') %>"><%= t.footer.contact %></a></li>
     </ul>

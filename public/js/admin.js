@@ -1,7 +1,7 @@
 /* ============================================================================
    Örgülog — dashboard behaviour. Loaded as a file (the CSP blocks inline
    scripts and inline event handlers such as onsubmit="…").
-   1. Photo size check on the product form.
+   1. Photo size check on photo inputs (product form, site photos).
    2. Confirm before destructive submits (form[data-confirm]).
    3. Auto-submit selects marked data-autosubmit (status in the product list).
    4. Drag-and-drop ordering of the product list (tbody[data-sortable]).
@@ -13,10 +13,12 @@
   /* ---- 1. photo size check ---------------------------------------------- */
   // Refuse an over-size photo as soon as it is chosen, so the user does not wait
   // for a long upload only to get an error. The server checks the size again
-  // (see MAX_IMAGE_BYTES in src/adapters/in/admin/routes.ts).
+  // (see MAX_IMAGE_BYTES in src/adapters/in/admin/multipart.ts).
   function initPhotoSizeCheck() {
-    var input = document.querySelector('input[type="file"][data-max-bytes]');
-    if (!input) return;
+    document.querySelectorAll('input[type="file"][data-max-bytes]').forEach(initPhotoInput);
+  }
+
+  function initPhotoInput(input) {
     var max = Number(input.getAttribute('data-max-bytes'));
     // Round up, so a file just over the limit never reads as "20,0 MB".
     var mb = function (bytes) {
@@ -48,7 +50,12 @@
       }
       note.textContent = message;
       note.hidden = !message;
-      if (message) input.value = '';
+      if (message) {
+        input.value = '';
+      } else if (files.length && input.hasAttribute('data-autosubmit') && input.form) {
+        // Site photos: upload as soon as a photo is chosen.
+        input.form.requestSubmit ? input.form.requestSubmit() : input.form.submit();
+      }
     });
   }
 

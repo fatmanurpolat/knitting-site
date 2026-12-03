@@ -12,12 +12,16 @@ import {
   MISSING_FILTERS,
   ProductFilter,
 } from '../../../application/productFilter';
-import { formatPrice } from '../web/viewModel';
+import { effectiveBrand, formatPrice } from '../web/viewModel';
 import { checkCredentials, clearLoginCookie, isAuthenticated, setLoginCookie } from './auth';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, MAX_PHOTOS, ParsedForm, readMultipart } from './multipart';
+import { registerSettingsRoutes } from './settingsRoutes';
+import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
 
 interface AdminDeps {
   config: AppConfig;
   admin: CatalogAdmin;
+  siteSettings: SiteSettingsAdmin;
 }
 
 // ── CSRF defence: state-changing admin requests must be same-origin ──────────
@@ -54,65 +58,6 @@ function recordFailedLogin(ip: string): void {
   } else {
     rec.count++;
   }
-}
-
-/**
- * Largest photo the dashboard accepts. Photos are shrunk on upload, so this only
- * has to admit a full-size phone photo. The multipart limit in server.ts and the
- * nginx client_max_body_size (ansible) follow it.
- */
-export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_IMAGE_MB = MAX_IMAGE_BYTES / (1024 * 1024);
-
-/** Most photos one product can have (cover + gallery). */
-export const MAX_PHOTOS = 10;
-
-interface ParsedForm {
-  /** Text fields; for a repeated name, the last value. */
-  fields: Record<string, string>;
-  /** Every value of each text field, for repeated names (photos, remove). */
-  lists: Record<string, string[]>;
-  files: { buffer: Buffer; mimetype: string; filename: string }[];
-  /** A chosen photo was larger than MAX_IMAGE_BYTES; it was cut off and dropped. */
-  fileTooLarge: boolean;
-  /** More files than MAX_PHOTOS were chosen at once. */
-  tooManyFiles: boolean;
-  /** The upload broke off or broke a limit; the fields hold what was read before. */
-  failed: boolean;
-}
-
-/**
- * Read a multipart product form: text fields + the uploaded photos. Never
- * throws, so a bad upload re-renders the form with what the user typed instead
- * of a bare JSON error page. Needs `throwFileSizeLimit: false` (see server.ts):
- * an over-size file is then cut off and flagged, and the fields after it still parse.
- */
-async function readMultipart(req: FastifyRequest): Promise<ParsedForm> {
-  const form: ParsedForm = { fields: {}, lists: {}, files: [], fileTooLarge: false, tooManyFiles: false, failed: false };
-  try {
-    for await (const part of req.parts()) {
-      if (part.type === 'file') {
-        const buffer = await part.toBuffer();
-        if (part.file.truncated) {
-          form.fileTooLarge = true;
-        } else if (part.filename && buffer.length > 0) {
-          form.files.push({ buffer, mimetype: part.mimetype, filename: part.filename });
-        }
-      } else {
-        const value = String(part.value ?? '');
-        form.fields[part.fieldname] = value;
-        (form.lists[part.fieldname] ??= []).push(value);
-      }
-    }
-  } catch (err) {
-    if ((err as { code?: string }).code === 'FST_FILES_LIMIT') {
-      form.tooManyFiles = true;
-    } else {
-      req.log.warn({ err }, 'admin form upload failed');
-      form.failed = true;
-    }
-  }
-  return form;
 }
 
 /** A form's photos: ids in display order and which one is the cover. */
@@ -296,9 +241,17 @@ function draftFromFields(fields: Record<string, string> = {}, photos: PhotoState
 
 export async function registerAdminRoutes(
   app: FastifyInstance,
-  { config, admin }: AdminDeps,
+  { config, admin, siteSettings }: AdminDeps,
 ): Promise<void> {
-  const ctx = { brandName: config.brand.name, formatPrice, maxImageBytes: MAX_IMAGE_BYTES, maxPhotos: MAX_PHOTOS };
+  const ctx = {
+    // A getter: the brand name can change in Site ayarları (spreading reads it anew).
+    get brandName() {
+      return effectiveBrand(config, siteSettings.current()).name;
+    },
+    formatPrice,
+    maxImageBytes: MAX_IMAGE_BYTES,
+    maxPhotos: MAX_PHOTOS,
+  };
 
   // ── public: login / logout ────────────────────────────────────────────────
   app.get<{ Querystring: { error?: string } }>('/admin/login', async (req, reply) => {
@@ -592,6 +545,8 @@ export async function registerAdminRoutes(
       const deleted = await admin.emptyTrash();
       return reply.redirect(`/admin/trash?deleted=${deleted}`);
     });
+
+    registerSettingsRoutes(g, { config, admin, siteSettings, ctx });
 
     /**
      * Show the form again with everything the user entered: the price as typed

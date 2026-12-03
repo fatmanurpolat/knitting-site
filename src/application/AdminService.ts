@@ -41,6 +41,8 @@ export class AdminService implements CatalogAdmin {
     private readonly images: ImageStore,
     /** Shrinks photos for the web. Without one, photos are stored as uploaded. */
     private readonly processor?: ImageProcessor,
+    /** Photos used outside products (the site's own photos): never deleted or reused. */
+    private readonly otherUsedImageIds: () => readonly string[] = () => [],
   ) {}
 
   listAll(): Promise<Product[]> {
@@ -153,6 +155,7 @@ export class AdminService implements CatalogAdmin {
 
   async canReuseImage(imageId: string, productId?: string): Promise<boolean> {
     if (!(await this.images.exists(imageId))) return false;
+    if (this.otherUsedImageIds().includes(imageId)) return false;
     const all = await this.allIncludingTrash();
     return !all.some((p) => p.id !== productId && photoIdsOf(p).includes(imageId));
   }
@@ -186,9 +189,9 @@ export class AdminService implements CatalogAdmin {
     return [...active, ...trashed];
   }
 
-  /** Ids of every photo any product uses (covers and galleries, trash included). */
+  /** Ids of every photo in use: products' covers and galleries (trash included) and the site's own photos. */
   private async usedImageIds(): Promise<Set<string>> {
-    return new Set((await this.allIncludingTrash()).flatMap((p) => photoIdsOf(p)));
+    return new Set([...(await this.allIncludingTrash()).flatMap((p) => photoIdsOf(p)), ...this.otherUsedImageIds()]);
   }
 
   /** The product (other than `exceptProductId`, trash included) that uses `slug`. */
