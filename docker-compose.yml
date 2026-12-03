@@ -41,6 +41,10 @@ services:
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (a strong dashboard password)}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (>=32 random chars)}
+      # "Türkçeden çevir" on the product form (optional; no key = no button).
+      DEEPL_API_KEY: ${DEEPL_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TRANSLATION_PROVIDER: ${TRANSLATION_PROVIDER:-}
       # Brand
       BRAND_NAME: ${BRAND_NAME:-Örgülog}
       BRAND_INSTAGRAM: ${BRAND_INSTAGRAM:-https://www.instagram.com/orgulog2/}

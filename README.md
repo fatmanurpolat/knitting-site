@@ -47,14 +47,15 @@ src/
 │   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus, SiteSettings
 │   └── ports/
 │       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes) · SiteSettingsAdmin
-│       │        · AdminAccount (log-in, password)
+│       │        · AdminAccount (log-in, password) · ProductTranslation ("Türkçeden çevir")
 │       └── out/ ProductRepository (reads+writes) · ImageStore (bytes) · ImageProcessor (resize)
-│                · SettingsRepository (site settings) · AdminPasswordRepository
+│                · SettingsRepository (site settings) · AdminPasswordRepository · TextTranslator
 ├── application/
 │   ├── CatalogService.ts       reads; implements CatalogQueries
 │   ├── AdminService.ts         writes/validation; implements CatalogAdmin
 │   ├── SiteSettingsService.ts  brand/texts/photos overrides; implements SiteSettingsAdmin
-│   └── AdminAccountService.ts  dashboard log-in + password change; implements AdminAccount
+│   ├── AdminAccountService.ts  dashboard log-in + password change; implements AdminAccount
+│   └── ProductTranslationService.ts  TR → EN/DE for the product form; implements ProductTranslation
 ├── adapters/
 │   ├── in/web/                 DRIVING: Fastify + EJS (pages, /media/:id)
 │   ├── in/admin/               DRIVING: single-user dashboard (auth, CRUD, upload)
@@ -63,7 +64,8 @@ src/
 │       ├── Postgres{ProductRepository,ImageStore,SettingsRepository,AdminPasswordRepository}.ts
 │       │   + db.ts (migrate/seed)
 │       ├── InMemory{…}.ts      (no-DB fallback)
-│       └── catalog.seed.ts     starter catalog (+ image files → DB on seed)
+│       ├── catalog.seed.ts     starter catalog (+ image files → DB on seed)
+│       └── ../translation/     DeepLTranslator · ClaudeTranslator (TextTranslator)
 └── infrastructure/
     ├── config.ts               env → typed config (brand, db, admin)
     ├── container.ts            composition root — picks Postgres or in-memory
@@ -144,6 +146,19 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
 - **Kopyala** (copy) opens a new-product form filled from an existing product,
   with copies of its photos. Nothing is added until you save; photos of a form
   left unsaved are removed by the cleanup after a day.
+- **Türkçeden çevir** (translate from Turkish) on the product form fills the
+  English and German name and description from the Turkish ones. Check the
+  text, then save: nothing is stored until *Kaydet*. Only Turkish is required;
+  the other languages can also be typed by hand or left empty. The button shows
+  only when a translation key is set:
+  - `DEEPL_API_KEY`: DeepL API (a free key, ending in `:fx`, gives 500,000
+    characters a month).
+  - `ANTHROPIC_API_KEY`: the Claude API (model `claude-opus-5-5`). If a safety
+    check declines a request, the API tries its recommended fallback model
+    (server-side fallback is on).
+  - With both keys DeepL is used; `TRANSLATION_PROVIDER=claude` picks Claude.
+  - The Turkish name and description are sent to that service. The panel
+    allows 40 translations in 10 minutes.
 - **Search and filters** above the list: free text (all names and the slug;
   "canta" also finds "Çanta"), category, status, and "missing" (translation,
   price or photo). Rows show an *EN eksik* / *DE eksik* tag when that language
@@ -181,6 +196,8 @@ in-memory seed with file images (handy for the static generator).
 
 Environment (see `.env.example` / `docker-compose.yml`): `DATABASE_URL`,
 `ADMIN_USER`, `ADMIN_PASSWORD`, `SESSION_SECRET`, plus the `BRAND_*` values.
+Optional: `DEEPL_API_KEY` / `ANTHROPIC_API_KEY` / `TRANSLATION_PROVIDER` for the
+*Türkçeden çevir* button.
 
 > The dashboard makes the site dynamic; the static generator (`npm run generate`)
 > is only for the no-DB / file-image mode, since it can't serve `/media/:id`.

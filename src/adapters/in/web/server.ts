@@ -10,6 +10,7 @@ import { CatalogQueries } from '../../../domain/ports/in/CatalogQueries';
 import { CatalogAdmin } from '../../../domain/ports/in/CatalogAdmin';
 import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
 import { AdminAccount } from '../../../domain/ports/in/AdminAccount';
+import { ProductTranslation } from '../../../domain/ports/in/ProductTranslation';
 import { ImageStore } from '../../../domain/ports/out/ImageStore';
 import { AppConfig } from '../../../infrastructure/config';
 import { registerPageRoutes } from './routes/pages';
@@ -25,6 +26,7 @@ export interface ServerDeps {
   admin: CatalogAdmin;
   siteSettings: SiteSettingsAdmin;
   account: AdminAccount;
+  translation: ProductTranslation;
   images: ImageStore;
 }
 
@@ -33,7 +35,7 @@ export interface ServerDeps {
  * views, static assets, the public pages, the DB-backed /media route, and the
  * single-user dashboard. Kept separate from start-up for `app.inject(...)` tests.
  */
-export async function buildServer({ config, catalog, admin, siteSettings, account, images }: ServerDeps): Promise<FastifyInstance> {
+export async function buildServer({ config, catalog, admin, siteSettings, account, translation, images }: ServerDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.env !== 'test' ? { level: config.env === 'production' ? 'info' : 'debug' } : false,
     bodyLimit: 12 * 1024 * 1024, // headroom for image uploads
@@ -107,7 +109,7 @@ export async function buildServer({ config, catalog, admin, siteSettings, accoun
 
   await registerMediaRoutes(app, { images, config });
   await registerPageRoutes(app, { config, catalog, siteSettings });
-  await registerAdminRoutes(app, { config, admin, siteSettings, account });
+  await registerAdminRoutes(app, { config, admin, siteSettings, account, translation });
 
   app.setNotFoundHandler(async (req, reply) => {
     reply.code(404);

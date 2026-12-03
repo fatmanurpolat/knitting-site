@@ -5,7 +5,9 @@
    2. Confirm before destructive submits (form[data-confirm]).
    3. Auto-submit selects marked data-autosubmit (status in the product list).
    4. Drag-and-drop ordering of the product list (tbody[data-sortable]).
-   Every form still works without JavaScript (ordering: the ↑/↓ buttons).
+   5. "Türkçeden çevir" on the product form ([data-translate]).
+   Every form still works without JavaScript (ordering: the ↑/↓ buttons;
+   translation: the English and German fields are typed by hand).
    ========================================================================== */
 (function () {
   'use strict';
@@ -184,8 +186,79 @@
     });
   }
 
+  /* ---- 5. translate from Turkish ----------------------------------------- */
+  // Fills the English and German name/description from the Turkish ones. The
+  // server calls the translation service; nothing is saved until "Kaydet".
+  var TRANSLATED_FIELDS = ['name_en', 'description_en', 'name_de', 'description_de'];
+
+  function initTranslate() {
+    var bar = document.querySelector('[data-translate]');
+    if (!bar) return;
+    var form = bar.closest('form');
+    var button = bar.querySelector('[data-translate-button]');
+    var status = bar.querySelector('[data-translate-status]');
+    var field = function (name) { return form.elements.namedItem(name); };
+    bar.hidden = false;
+
+    function show(text, kind) {
+      status.textContent = text;
+      status.classList.toggle('is-error', kind === 'error');
+      status.classList.toggle('is-done', kind === 'done');
+    }
+
+    button.addEventListener('click', function () {
+      var name = field('name').value.trim();
+      var description = field('description').value.trim();
+      if (!name) {
+        show('Önce Türkçe ismi yazın.', 'error');
+        field('name').focus();
+        return;
+      }
+      var filled = TRANSLATED_FIELDS.some(function (n) { return field(n).value.trim() !== ''; });
+      if (filled && !window.confirm('İngilizce ve Almanca alanlarda yazı var. Çeviri bunların yerine geçsin mi?')) return;
+
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      show('Çevriliyor…');
+      fetch('/admin/products/translate', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ name: name, description: description }),
+      })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Çeviri yapılamadı. Yeniden deneyin.');
+            var values = {
+              name_en: data.en.name, description_en: data.en.description,
+              name_de: data.de.name, description_de: data.de.description,
+            };
+            TRANSLATED_FIELDS.forEach(function (n) {
+              var input = field(n);
+              input.value = values[n];
+              input.classList.add('is-translated');
+            });
+            show('Çeviri eklendi. Kontrol edip kaydedin.', 'done');
+          });
+        })
+        .catch(function (err) {
+          show(err && err.message && err.name !== 'TypeError' ? err.message : 'Sunucuya ulaşılamadı. Yeniden deneyin.', 'error');
+        })
+        .then(function () {
+          button.disabled = false;
+          button.removeAttribute('aria-busy');
+        });
+    });
+
+    // The highlight marks machine text until the user edits that field.
+    TRANSLATED_FIELDS.forEach(function (n) {
+      field(n).addEventListener('input', function () { this.classList.remove('is-translated'); });
+    });
+  }
+
   initPhotoSizeCheck();
   initConfirm();
   initAutoSubmit();
   initSortable();
+  initTranslate();
 })();

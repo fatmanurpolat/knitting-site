@@ -48,6 +48,14 @@
         </label>
       </fieldset>
 
+      <% if (canTranslate) { %>
+        <!-- Shown by admin.js: the button needs JavaScript. -->
+        <div class="translate-bar" data-translate hidden>
+          <button class="btn btn--ghost btn--sm" type="button" data-translate-button>Türkçeden çevir (English, Deutsch)</button>
+          <p class="translate-bar__status muted" data-translate-status role="status" aria-live="polite">Türkçe isim ve açıklamadan İngilizce ve Almanca alanları doldurur. Kaydetmeden önce kontrol edin.</p>
+        </div>
+      <% } %>
+
       <div class="row">
         <label>Kategori *
           <select name="category">

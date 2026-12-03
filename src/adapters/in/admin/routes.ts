@@ -19,12 +19,27 @@ import { AdminAccount } from '../../../domain/ports/in/AdminAccount';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, MAX_PHOTOS, ParsedForm, readMultipart } from './multipart';
 import { registerSettingsRoutes } from './settingsRoutes';
 import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
+import { ProductTranslation } from '../../../domain/ports/in/ProductTranslation';
+import { TranslationError } from '../../../domain/ports/out/TextTranslator';
 
 interface AdminDeps {
   config: AppConfig;
   admin: CatalogAdmin;
   siteSettings: SiteSettingsAdmin;
   account: AdminAccount;
+  translation: ProductTranslation;
+}
+
+// Each translation is a paid call to an outside service: cap how many the panel
+// can start (a stuck button or a script must not run up the bill).
+const TRANSLATE_WINDOW_MS = 10 * 60 * 1000;
+const TRANSLATE_MAX = 40;
+let translateWindow = { start: 0, count: 0 };
+function translateThrottled(): boolean {
+  const now = Date.now();
+  if (now - translateWindow.start > TRANSLATE_WINDOW_MS) translateWindow = { start: now, count: 0 };
+  translateWindow.count++;
+  return translateWindow.count > TRANSLATE_MAX;
 }
 
 // ── CSRF defence: state-changing admin requests must be same-origin ──────────
@@ -221,7 +236,7 @@ function draftFromFields(fields: Record<string, string> = {}, photos: PhotoState
 
 export async function registerAdminRoutes(
   app: FastifyInstance,
-  { config, admin, siteSettings, account }: AdminDeps,
+  { config, admin, siteSettings, account, translation }: AdminDeps,
 ): Promise<void> {
   const ctx = {
     // A getter: the brand name can change in Site ayarları (spreading reads it anew).
@@ -231,6 +246,8 @@ export async function registerAdminRoutes(
     formatPrice,
     maxImageBytes: MAX_IMAGE_BYTES,
     maxPhotos: MAX_PHOTOS,
+    // The product form shows "Türkçeden çevir" only when a service is configured.
+    canTranslate: translation.available(),
   };
 
   // ── public: login / logout ────────────────────────────────────────────────
@@ -458,6 +475,39 @@ export async function registerAdminRoutes(
         }
       },
     );
+
+    // ── "Türkçeden çevir" on the product form (admin.js, JSON) ─────────────────
+    // Returns the EN/DE texts only; nothing is saved until the form is submitted.
+    g.post<{ Body: { name?: unknown; description?: unknown } }>('/admin/products/translate', async (req, reply) => {
+      const { name, description } = req.body ?? {};
+      if (typeof name !== 'string' || (description !== undefined && typeof description !== 'string')) {
+        reply.code(400);
+        return { ok: false, error: 'Geçersiz istek.' };
+      }
+      if (!translation.available()) {
+        reply.code(404);
+        return { ok: false, error: 'Çeviri servisi ayarlanmamış.' };
+      }
+      if (translateThrottled()) {
+        reply.code(429);
+        return { ok: false, error: 'Çok fazla çeviri istendi. Birkaç dakika sonra yeniden deneyin.' };
+      }
+      try {
+        const result = await translation.translateFromTurkish({ name, description: description ?? '' });
+        return { ok: true, en: result.en, de: result.de };
+      } catch (err) {
+        if (err instanceof ValidationError) {
+          reply.code(400);
+          return { ok: false, error: err.message };
+        }
+        if (err instanceof TranslationError) {
+          req.log.warn({ reason: err.reason, detail: err.message }, 'product translation failed');
+          reply.code(502);
+          return { ok: false, error: err.message };
+        }
+        throw err;
+      }
+    });
 
     // ── ordering: drag and drop (admin.js, JSON) and ↑/↓ buttons (plain forms) ──
     g.post<{ Body: { category?: unknown; ids?: unknown } }>('/admin/products/reorder', async (req, reply) => {

@@ -27,6 +27,17 @@ export interface AppConfig {
   readonly admin: AdminConfig;
   /** Optional privacy-friendly web analytics. */
   readonly analytics: AnalyticsConfig;
+  /** Optional machine translation for the dashboard's "Türkçeden çevir" button. */
+  readonly translation: TranslationConfig;
+}
+
+export interface TranslationConfig {
+  /** Forces one service when both keys are set. Unset ⇒ DeepL if its key is set, else Claude. */
+  readonly provider?: 'deepl' | 'claude';
+  /** DeepL API key (free keys end in ":fx"). Empty ⇒ DeepL is off. */
+  readonly deeplApiKey: string;
+  /** Claude API key. Empty ⇒ Claude is off. */
+  readonly anthropicApiKey: string;
 }
 
 export interface AnalyticsConfig {
@@ -53,6 +64,11 @@ export interface BrandConfig {
 function toInt(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value ?? '', 10);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function asProvider(value: string | undefined): TranslationConfig['provider'] {
+  const v = (value ?? '').trim().toLowerCase();
+  return v === 'deepl' || v === 'claude' ? v : undefined;
 }
 
 function asEnv(value: string | undefined): AppConfig['env'] {
@@ -88,6 +104,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       sessionSecret: env.SESSION_SECRET ?? 'dev-insecure-secret-change-me-please-32+',
     },
     analytics: { cloudflareToken: (env.CF_ANALYTICS_TOKEN ?? '').trim() },
+    translation: {
+      provider: asProvider(env.TRANSLATION_PROVIDER),
+      deeplApiKey: (env.DEEPL_API_KEY ?? '').trim(),
+      anthropicApiKey: (env.ANTHROPIC_API_KEY ?? '').trim(),
+    },
   };
 }
 

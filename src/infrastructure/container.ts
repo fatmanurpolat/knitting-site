@@ -3,10 +3,13 @@ import { CatalogService } from '../application/CatalogService';
 import { AdminService } from '../application/AdminService';
 import { SiteSettingsService } from '../application/SiteSettingsService';
 import { AdminAccountService } from '../application/AdminAccountService';
+import { ProductTranslationService } from '../application/ProductTranslationService';
 import { CatalogQueries } from '../domain/ports/in/CatalogQueries';
 import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { SiteSettingsAdmin } from '../domain/ports/in/SiteSettingsAdmin';
 import { AdminAccount } from '../domain/ports/in/AdminAccount';
+import { ProductTranslation } from '../domain/ports/in/ProductTranslation';
+import { TextTranslator } from '../domain/ports/out/TextTranslator';
 import { AdminPasswordRepository } from '../domain/ports/out/AdminPasswordRepository';
 import { SettingsRepository } from '../domain/ports/out/SettingsRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
@@ -16,7 +19,9 @@ import { InMemoryImageStore } from '../adapters/out/persistence/InMemoryImageSto
 import { InMemorySettingsRepository } from '../adapters/out/persistence/InMemorySettingsRepository';
 import { InMemoryAdminPasswordRepository } from '../adapters/out/persistence/InMemoryAdminPasswordRepository';
 import { SharpImageProcessor } from '../adapters/out/images/SharpImageProcessor';
-import { AppConfig } from './config';
+import { DeepLTranslator } from '../adapters/out/translation/DeepLTranslator';
+import { ClaudeTranslator } from '../adapters/out/translation/ClaudeTranslator';
+import { AppConfig, TranslationConfig } from './config';
 
 /**
  * Composition root — the ONE place where concrete implementations are wired to
@@ -29,6 +34,7 @@ export interface Container {
   readonly admin: CatalogAdmin;
   readonly siteSettings: SiteSettingsAdmin;
   readonly account: AdminAccount;
+  readonly translation: ProductTranslation;
   readonly images: ImageStore;
   readonly usingDatabase: boolean;
   close(): Promise<void>;
@@ -95,10 +101,22 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
     admin,
     siteSettings,
     account,
+    translation: new ProductTranslationService(buildTranslator(config.translation)),
     images: imageStore,
     usingDatabase: pool !== null,
     close: async () => {
       if (pool) await pool.end();
     },
   };
+}
+
+/**
+ * The translation service for the dashboard, or null when no key is set.
+ * TRANSLATION_PROVIDER picks one when both keys are set; otherwise DeepL wins.
+ */
+function buildTranslator(config: TranslationConfig): TextTranslator | null {
+  const deepl = config.deeplApiKey ? new DeepLTranslator(config.deeplApiKey) : null;
+  const claude = config.anthropicApiKey ? new ClaudeTranslator(config.anthropicApiKey) : null;
+  if (config.provider === 'claude') return claude ?? deepl;
+  return deepl ?? claude;
 }
