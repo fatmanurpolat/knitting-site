@@ -18,6 +18,8 @@ interface Row {
   featured: boolean;
   sort_order: number;
   status: Product['status'];
+  /** Gallery image ids after the cover, in display order. */
+  gallery: string[] | null;
   /** jsonb: { en?: {name,description}, de?: {name,description} } — Turkish lives in name/description. */
   translations: Record<string, { name?: string; description?: string }> | null;
 }
@@ -27,6 +29,10 @@ interface Row {
 const BASE_SELECT = `
   SELECT p.id, p.slug, p.category, p.name, p.description, p.price_cents, p.currency,
          p.image_id, p.etsy_url, p.instagram_url, p.featured, p.sort_order, p.status,
+         COALESCE(
+           (SELECT json_agg(pi.image_id ORDER BY pi.position) FROM product_images pi WHERE pi.product_id = p.id),
+           '[]'::json
+         ) AS gallery,
          COALESCE(
            jsonb_object_agg(t.locale, jsonb_build_object('name', t.name, 'description', t.description))
              FILTER (WHERE t.locale IS NOT NULL),
@@ -54,6 +60,8 @@ function toProduct(r: Row): Product {
     currency: r.currency,
     imageId: r.image_id,
     image: r.image_id ? `/media/${r.image_id}` : '',
+    galleryImageIds: r.gallery ?? [],
+    gallery: (r.gallery ?? []).map((id) => `/media/${id}`),
     etsyUrl: r.etsy_url,
     instagramUrl: r.instagram_url,
     featured: r.featured,
@@ -90,6 +98,17 @@ async function upsertTranslations(
       [productId, locale, name, description],
     );
   }
+}
+
+/** Replace a product's gallery rows with `ids`, keeping their order. */
+async function replaceGallery(client: PoolClient, productId: string, ids: readonly string[]): Promise<void> {
+  await client.query('DELETE FROM product_images WHERE product_id = $1', [productId]);
+  if (ids.length === 0) return;
+  await client.query(
+    `INSERT INTO product_images (product_id, image_id, position)
+     SELECT $1, x.id, x.pos FROM unnest($2::uuid[]) WITH ORDINALITY AS x(id, pos)`,
+    [productId, ids],
+  );
 }
 
 /** Postgres-backed {@link ProductRepository}. */
@@ -158,6 +177,7 @@ export class PostgresProductRepository implements ProductRepository {
       // The slug is live again: it no longer redirects to the product that used it before.
       await client.query('DELETE FROM product_previous_slugs WHERE slug = $1', [input.slug]);
       await upsertTranslations(client, id, input);
+      await replaceGallery(client, id, input.galleryImageIds);
       await client.query('COMMIT');
       return (await this.findById(id))!;
     } catch (err) {
@@ -202,6 +222,7 @@ export class PostgresProductRepository implements ProductRepository {
       }
       await client.query('DELETE FROM product_previous_slugs WHERE slug = $1', [input.slug]);
       await upsertTranslations(client, id, input);
+      await replaceGallery(client, id, input.galleryImageIds);
       await client.query('COMMIT');
       return this.findById(id);
     } catch (err) {

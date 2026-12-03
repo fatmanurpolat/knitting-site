@@ -29,18 +29,26 @@
     note.hidden = true;
     (input.closest('label') || input).insertAdjacentElement('afterend', note);
 
+    // The photo box says how many photos fit (data-max-photos − existing).
+    var box = input.closest('[data-max-photos]');
+    var maxPhotos = box ? Number(box.getAttribute('data-max-photos')) : 0;
+
     input.addEventListener('change', function () {
       var files = Array.prototype.slice.call(input.files || []);
       var tooBig = files.filter(function (f) { return max && f.size > max; });
+      var kept = box ? box.querySelectorAll('input[name="photos"]').length -
+        box.querySelectorAll('input[name="remove"]:checked').length : 0;
+      var message = '';
       if (tooBig.length) {
-        note.textContent =
-          'Bu fotoğraf ' + mb(tooBig[0].size) + ' MB. En fazla ' + Math.round(max / 1048576) +
-          ' MB yükleyebilirsiniz. Daha küçük bir fotoğraf seçin.';
-        note.hidden = false;
-        input.value = '';
-      } else {
-        note.hidden = true;
+        message = (tooBig[0].name ? '“' + tooBig[0].name + '” ' : 'Bu fotoğraf ') + mb(tooBig[0].size) +
+          ' MB. Her fotoğraf en fazla ' + Math.round(max / 1048576) + ' MB olabilir. Daha küçük bir fotoğraf seçin.';
+      } else if (maxPhotos && kept + files.length > maxPhotos) {
+        message = 'Bir üründe en fazla ' + maxPhotos + ' fotoğraf olabilir. En fazla ' +
+          Math.max(0, maxPhotos - kept) + ' fotoğraf daha seçebilirsiniz.';
       }
+      note.textContent = message;
+      note.hidden = !message;
+      if (message) input.value = '';
     });
   }
 

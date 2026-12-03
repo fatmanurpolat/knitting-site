@@ -11,6 +11,7 @@
     var backHref = href(product.category === 'bag' ? '/bags' : '/dolls');
     var backLabel = product.category === 'bag' ? t.nav.bags : t.nav.dolls;
     var isSold = product.status === 'sold';
+    var photos = [product.image].concat(product.gallery || []).filter(Boolean);
   %>
   <main>
     <section class="section product-page">
@@ -18,12 +19,27 @@
         <a class="product__back" href="<%= backHref %>"><%= t.product.backPrefix %><%= backLabel %></a>
 
         <div class="product reveal">
-          <div class="product__media">
-            <% if (isSold) { %><span class="badge-sold"><%= t.card.sold %></span><% } %>
-            <% if (product.image) { %>
-              <img src="<%= product.image %>" alt="<%= product.name %>" />
-            <% } else { %>
-              <div class="card__media-empty"><%= t.card.noImage %></div>
+          <div class="product__gallery">
+            <div class="product__media">
+              <% if (isSold) { %><span class="badge-sold"><%= t.card.sold %></span><% } %>
+              <% if (photos.length) { %>
+                <img id="product-photo" src="<%= photos[0] %>" alt="<%= product.name %>" />
+              <% } else { %>
+                <div class="card__media-empty"><%= t.card.noImage %></div>
+              <% } %>
+            </div>
+            <% if (photos.length > 1) { %>
+              <%# Without JavaScript a thumbnail opens the photo; main.js swaps the large photo instead. %>
+              <ul class="product__thumbs">
+                <% photos.forEach(function (src, i) { %>
+                  <li>
+                    <a class="product__thumb<%= i === 0 ? ' is-active' : '' %>" href="<%= src %>" data-photo="<%= src %>"
+                       <%- i === 0 ? 'aria-current="true"' : '' %> aria-label="<%= t.product.photoLabel.replace('{n}', i + 1) %>">
+                      <img src="<%= src %>" alt="" loading="lazy" />
+                    </a>
+                  </li>
+                <% }); %>
+              </ul>
             <% } %>
           </div>
 

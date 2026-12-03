@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { CatalogAdmin, ProductPatch } from '../../../domain/ports/in/CatalogAdmin';
 import { AppConfig } from '../../../infrastructure/config';
-import { Product, ProductInput, slugify, toTranslations } from '../../../domain/model/Product';
+import { photoIdsOf, Product, ProductInput, slugify, toTranslations } from '../../../domain/model/Product';
 import { isProductCategory } from '../../../domain/model/ProductCategory';
 import { isProductStatus, ProductStatus } from '../../../domain/model/ProductStatus';
 import { parsePriceToCents, ValidationError } from '../../../application/AdminService';
@@ -57,23 +57,31 @@ function recordFailedLogin(ip: string): void {
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_MB = MAX_IMAGE_BYTES / (1024 * 1024);
 
+/** Most photos one product can have (cover + gallery). */
+export const MAX_PHOTOS = 10;
+
 interface ParsedForm {
+  /** Text fields; for a repeated name, the last value. */
   fields: Record<string, string>;
-  file?: { buffer: Buffer; mimetype: string; filename: string };
-  /** The chosen photo was larger than MAX_IMAGE_BYTES; it was cut off and dropped. */
+  /** Every value of each text field, for repeated names (photos, remove). */
+  lists: Record<string, string[]>;
+  files: { buffer: Buffer; mimetype: string; filename: string }[];
+  /** A chosen photo was larger than MAX_IMAGE_BYTES; it was cut off and dropped. */
   fileTooLarge: boolean;
-  /** The upload broke off; `fields` holds what was read before that. */
+  /** More files than MAX_PHOTOS were chosen at once. */
+  tooManyFiles: boolean;
+  /** The upload broke off or broke a limit; the fields hold what was read before. */
   failed: boolean;
 }
 
 /**
- * Read a multipart product form: text fields + at most one uploaded file. Never
+ * Read a multipart product form: text fields + the uploaded photos. Never
  * throws, so a bad upload re-renders the form with what the user typed instead
  * of a bare JSON error page. Needs `throwFileSizeLimit: false` (see server.ts):
  * an over-size file is then cut off and flagged, and the fields after it still parse.
  */
 async function readMultipart(req: FastifyRequest): Promise<ParsedForm> {
-  const form: ParsedForm = { fields: {}, fileTooLarge: false, failed: false };
+  const form: ParsedForm = { fields: {}, lists: {}, files: [], fileTooLarge: false, tooManyFiles: false, failed: false };
   try {
     for await (const part of req.parts()) {
       if (part.type === 'file') {
@@ -81,51 +89,88 @@ async function readMultipart(req: FastifyRequest): Promise<ParsedForm> {
         if (part.file.truncated) {
           form.fileTooLarge = true;
         } else if (part.filename && buffer.length > 0) {
-          form.file = { buffer, mimetype: part.mimetype, filename: part.filename };
+          form.files.push({ buffer, mimetype: part.mimetype, filename: part.filename });
         }
       } else {
-        form.fields[part.fieldname] = String(part.value ?? '');
+        const value = String(part.value ?? '');
+        form.fields[part.fieldname] = value;
+        (form.lists[part.fieldname] ??= []).push(value);
       }
     }
   } catch (err) {
-    req.log.warn({ err }, 'admin form upload failed');
-    form.failed = true;
+    if ((err as { code?: string }).code === 'FST_FILES_LIMIT') {
+      form.tooManyFiles = true;
+    } else {
+      req.log.warn({ err }, 'admin form upload failed');
+      form.failed = true;
+    }
   }
   return form;
 }
 
+/** A form's photos: ids in display order and which one is the cover. */
+interface PhotoState {
+  ids: string[];
+  cover: string | null;
+}
+
+function photoStateOf(product?: Product): PhotoState {
+  return { ids: product ? photoIdsOf(product) : [], cover: product?.imageId ?? null };
+}
+
 /**
- * Settle the photo for a submitted form into `image.imageId`. A photo uploaded on
- * an earlier failed submit comes back in the hidden `pendingImageId` field, so the
- * user does not have to choose it again; a newly chosen file replaces it. Throws a
- * ValidationError; `image.imageId` then holds the photo to show on the form again.
+ * Settle a submitted form's photos into `photos`. The form lists its photos in
+ * hidden `photos` fields — the product's saved photos and any uploaded on an
+ * earlier failed submit, so nothing has to be chosen again — with a `cover`
+ * radio and `remove` checkboxes. New files are added at the end. Throws a
+ * ValidationError; `photos` then holds what to show on the form again.
  */
-async function resolveImage(
+async function resolvePhotos(
   admin: CatalogAdmin,
   form: ParsedForm,
-  image: { imageId: string | null },
+  photos: PhotoState,
   productId?: string,
 ): Promise<void> {
-  const pending = (form.fields.pendingImageId ?? '').trim();
-  if (pending) {
-    if (!(await admin.canReuseImage(pending, productId))) {
-      throw new ValidationError('Daha önce yüklediğiniz görsel artık yok. Görseli yeniden seçin.');
+  const listed = [...new Set((form.lists.photos ?? []).map((id) => id.trim()).filter(Boolean))];
+  const remove = new Set(form.lists.remove ?? []);
+  for (const id of listed) {
+    if (!(await admin.canReuseImage(id, productId))) {
+      throw new ValidationError('Fotoğraflardan biri artık yok. Sayfayı yenileyip yeniden deneyin.');
     }
-    image.imageId = pending;
   }
+  photos.ids = listed.filter((id) => !remove.has(id));
+  const chosen = (form.fields.cover ?? '').trim();
+  photos.cover = photos.ids.includes(chosen) ? chosen : photos.ids[0] ?? null;
+  // A removed photo that no product uses (an upload not yet saved) can go now.
+  // The product's own removed photos are deleted when the product is saved.
+  for (const id of listed) if (remove.has(id)) await admin.discardImageIfUnused(id);
+
   if (form.fileTooLarge) {
     throw new ValidationError(
-      `Fotoğraf çok büyük. En fazla ${MAX_IMAGE_MB} MB yükleyebilirsiniz. Daha küçük bir fotoğraf seçin.`,
+      `Fotoğraf çok büyük. Her fotoğraf en fazla ${MAX_IMAGE_MB} MB olabilir. Daha küçük bir fotoğraf seçin.`,
     );
   }
   if (form.failed) {
     throw new ValidationError('Form tam gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.');
   }
-  if (form.file) {
-    const uploaded = await admin.uploadImage(form.file.buffer, form.file.mimetype);
-    if (pending) await admin.discardImageIfUnused(pending);
-    image.imageId = uploaded;
+  if (form.tooManyFiles || photos.ids.length + form.files.length > MAX_PHOTOS) {
+    throw new ValidationError(`Bir üründe en fazla ${MAX_PHOTOS} fotoğraf olabilir. Bazılarını kaldırın.`);
   }
+  for (const file of form.files) {
+    const id = await admin.uploadImage(file.buffer, file.mimetype);
+    photos.ids.push(id);
+    photos.cover ??= id;
+  }
+}
+
+/** What the form template needs to show the photo tiles. */
+function photoView(photos: PhotoState, saved: readonly string[] = []) {
+  const savedSet = new Set(saved);
+  return {
+    photoIds: photos.ids,
+    coverId: photos.cover,
+    newPhotoIds: photos.ids.filter((id) => !savedSet.has(id)),
+  };
 }
 
 /** Build the per-locale name/description map from the form fields. */
@@ -139,7 +184,7 @@ function translationsFromFields(fields: Record<string, string>): ProductInput['t
 
 function buildInput(
   fields: Record<string, string>,
-  imageId: string | null,
+  photos: PhotoState,
   existing?: Product,
 ): ProductInput {
   const translations = translationsFromFields(fields);
@@ -164,7 +209,8 @@ function buildInput(
     translations,
     priceCents: parsePriceToCents(fields.price),
     currency: ((fields.currency ?? existing?.currency ?? 'TRY').trim().toUpperCase()) || 'TRY',
-    imageId,
+    imageId: photos.cover,
+    galleryImageIds: photos.ids.filter((id) => id !== photos.cover),
     etsyUrl: (fields.etsyUrl ?? '').trim(),
     instagramUrl: (fields.instagramUrl ?? '').trim(),
     featured: ['on', 'true', '1'].includes(fields.featured ?? ''),
@@ -203,7 +249,9 @@ function priceInput(cents: number): string {
 }
 
 /** A blank product for the "new" form / for re-rendering after a validation error. */
-function draftFromFields(fields: Record<string, string> = {}, imageId: string | null = null): Product {
+function draftFromFields(fields: Record<string, string> = {}, photos: PhotoState = photoStateOf()): Product {
+  const imageId = photos.cover;
+  const galleryImageIds = photos.ids.filter((id) => id !== imageId);
   const translations = translationsFromFields(fields);
   return {
     id: '',
@@ -216,6 +264,8 @@ function draftFromFields(fields: Record<string, string> = {}, imageId: string | 
     currency: (fields.currency ?? 'TRY') || 'TRY',
     imageId,
     image: imageId ? `/media/${imageId}` : '',
+    galleryImageIds,
+    gallery: galleryImageIds.map((id) => `/media/${id}`),
     etsyUrl: fields.etsyUrl ?? '',
     instagramUrl: fields.instagramUrl ?? '',
     featured: ['on', 'true', '1'].includes(fields.featured ?? ''),
@@ -228,7 +278,7 @@ export async function registerAdminRoutes(
   app: FastifyInstance,
   { config, admin }: AdminDeps,
 ): Promise<void> {
-  const ctx = { brandName: config.brand.name, formatPrice, maxImageBytes: MAX_IMAGE_BYTES };
+  const ctx = { brandName: config.brand.name, formatPrice, maxImageBytes: MAX_IMAGE_BYTES, maxPhotos: MAX_PHOTOS };
 
   // ── public: login / logout ────────────────────────────────────────────────
   app.get<{ Querystring: { error?: string } }>('/admin/login', async (req, reply) => {
@@ -316,6 +366,7 @@ export async function registerAdminRoutes(
         mode: 'new',
         action: '/admin/products',
         product: draftFromFields(),
+        ...photoView(photoStateOf()),
         error: null,
       });
     });
@@ -323,10 +374,10 @@ export async function registerAdminRoutes(
     g.post('/admin/products', async (req, reply) => {
       const form = await readMultipart(req);
       const { fields } = form;
-      const image = { imageId: null as string | null };
+      const photos = photoStateOf();
       try {
-        await resolveImage(admin, form, image);
-        const input = buildInput(fields, image.imageId);
+        await resolvePhotos(admin, form, photos);
+        const input = buildInput(fields, photos);
         // A slug made from the name gets a free variant ("-2") instead of an error.
         if (!(fields.slug ?? '').trim()) input.slug = await admin.uniqueSlug(input.slug);
         if (!(fields.order ?? '').trim()) input.order = await admin.nextOrder(input.category);
@@ -336,9 +387,9 @@ export async function registerAdminRoutes(
         return renderFormError(reply, err, {
           mode: 'new',
           action: '/admin/products',
-          product: draftFromFields(fields, image.imageId),
+          product: draftFromFields(fields, photos),
           priceText: fields.price ?? '',
-          pendingImageId: image.imageId,
+          ...photoView(photos),
         });
       }
     });
@@ -351,6 +402,7 @@ export async function registerAdminRoutes(
         mode: 'edit',
         action: `/admin/products/${product.id}`,
         product,
+        ...photoView(photoStateOf(product), photoIdsOf(product)),
         error: null,
       });
     });
@@ -360,20 +412,19 @@ export async function registerAdminRoutes(
       if (!existing) return reply.redirect('/admin');
       const form = await readMultipart(req);
       const { fields } = form;
-      const image = { imageId: existing.imageId };
+      const photos = photoStateOf(existing);
       try {
-        await resolveImage(admin, form, image, existing.id);
-        const input = buildInput(fields, image.imageId, existing);
+        await resolvePhotos(admin, form, photos, existing.id);
+        const input = buildInput(fields, photos, existing);
         await admin.updateProduct(existing.id, input);
         return reply.redirect('/admin');
       } catch (err) {
         return renderFormError(reply, err, {
           mode: 'edit',
           action: `/admin/products/${existing.id}`,
-          product: { ...draftFromFields(fields, image.imageId), id: existing.id },
+          product: { ...draftFromFields(fields, photos), id: existing.id },
           priceText: fields.price ?? '',
-          // Only a new, not yet saved upload travels in the hidden field.
-          pendingImageId: image.imageId !== existing.imageId ? image.imageId : null,
+          ...photoView(photos, photoIdsOf(existing)),
         });
       }
     });
@@ -436,7 +487,7 @@ export async function registerAdminRoutes(
 
     /**
      * Show the form again with everything the user entered: the price as typed
-     * and the photo already uploaded (kept in a hidden field), so nothing has to
+     * and the photos already uploaded (kept in hidden fields), so nothing has to
      * be entered twice.
      */
     function renderFormError(
@@ -447,7 +498,9 @@ export async function registerAdminRoutes(
         action: string;
         product: Product;
         priceText: string;
-        pendingImageId: string | null;
+        photoIds: string[];
+        coverId: string | null;
+        newPhotoIds: string[];
       },
     ) {
       let message: string;

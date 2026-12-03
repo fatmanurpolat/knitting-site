@@ -44,10 +44,10 @@ can be added later once there's traction.
 ```
 src/
 ├── domain/                     the core — no framework, no I/O
-│   ├── model/                  Product (+ ProductInput), ProductCategory
+│   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus
 │   └── ports/
 │       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes)
-│       └── out/ ProductRepository (reads+writes) · ImageStore (bytes)
+│       └── out/ ProductRepository (reads+writes) · ImageStore (bytes) · ImageProcessor (resize)
 ├── application/
 │   ├── CatalogService.ts       reads; implements CatalogQueries
 │   └── AdminService.ts         writes/validation; implements CatalogAdmin
@@ -132,6 +132,10 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
 - **Order:** the list is grouped into dolls and bags. Drag a row by its ⠿
   handle (mouse or finger) or use the ↑ ↓ buttons. The site shows the products
   in the same order. On a phone, each row is shown as a card.
+- **Several photos per product** (up to 10). Choose more than one file at a
+  time; pick the *Kapak* (cover) photo, tick *Kaldır* to remove one. The cover
+  shows on cards, the home page and link previews; the product page shows all
+  photos with thumbnails. After a form error, new uploads stay in the form.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

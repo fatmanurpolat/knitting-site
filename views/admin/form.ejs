@@ -87,20 +87,41 @@
         Ana sayfada öne çıkar
       </label>
 
-      <%# A photo uploaded on a failed submit. It must come before the file field:
-          the server reads the fields in order and stops at a broken upload. %>
-      <input type="hidden" name="pendingImageId" value="<%= locals.pendingImageId || '' %>" />
-      <div class="field-image">
-        <label>Görsel (en fazla <%= Math.round(maxImageBytes / 1048576) %> MB) <%= mode === 'edit' ? '— değiştirmek istemiyorsan boş bırak' : '' %>
-          <input type="file" name="image" accept="image/*" data-max-bytes="<%= maxImageBytes %>" />
-        </label>
-        <% if (product.image) { %>
-          <div class="image-preview"><img src="<%= product.image %>" alt="<%= locals.pendingImageId ? 'Yüklenen görsel' : 'Mevcut görsel' %>" /></div>
+      <%#
+        Photos. Every photo of the form travels in a hidden `photos` field: the
+        saved ones and any uploaded on a failed submit, so nothing has to be
+        chosen again. They come before the file field: the server reads the
+        fields in order and stops at a broken upload.
+      %>
+      <fieldset class="photos" data-max-photos="<%= maxPhotos %>" data-photo-count="<%= photoIds.length %>">
+        <legend>Fotoğraflar</legend>
+        <% if (photoIds.length) { %>
+          <ul class="photo-grid">
+            <% photoIds.forEach(function (id, i) { %>
+              <li class="photo-tile">
+                <input type="hidden" name="photos" value="<%= id %>" />
+                <img src="/media/<%= id %>" alt="Fotoğraf <%= i + 1 %>" />
+                <% if (newPhotoIds.indexOf(id) !== -1) { %><span class="photo-tile__new">Yeni — kaydedince eklenir</span><% } %>
+                <label class="photo-tile__opt">
+                  <input type="radio" name="cover" value="<%= id %>" <%= id === coverId ? 'checked' : '' %> /> Kapak
+                </label>
+                <label class="photo-tile__opt photo-tile__opt--remove">
+                  <input type="checkbox" name="remove" value="<%= id %>" /> Kaldır
+                </label>
+              </li>
+            <% }); %>
+          </ul>
+        <% } else if (product.image) { %>
+          <%# No-DB mode: the starter photos are static files, not stored images. %>
+          <div class="image-preview"><img src="<%= product.image %>" alt="Mevcut görsel" /></div>
         <% } %>
-        <% if (locals.pendingImageId) { %>
-          <p class="field-note muted">Bu görsel yüklendi. Başka bir görsel seçmezsen ürünle birlikte kaydedilir.</p>
-        <% } %>
-      </div>
+        <div class="field-image">
+          <label>Fotoğraf ekle — birden fazla seçebilirsin (her biri en fazla <%= Math.round(maxImageBytes / 1048576) %> MB, üründe en fazla <%= maxPhotos %> fotoğraf)
+            <input type="file" name="images" accept="image/*" multiple data-max-bytes="<%= maxImageBytes %>" />
+          </label>
+        </div>
+        <p class="muted field-hint">Kapak fotoğrafı listelerde, ana sayfada ve paylaşılan linklerde görünür. Ürün sayfasında bütün fotoğraflar görünür.</p>
+      </fieldset>
 
       <div class="form-actions">
         <button class="btn" type="submit">Kaydet</button>

@@ -60,6 +60,8 @@ export interface Messages {
     soldNote: string;
     orderSimilar: string;
     waMessageSold: string;
+    /** Gallery thumbnail label. `{n}` is the photo number. */
+    photoLabel: string;
   };
 }
 
@@ -147,6 +149,7 @@ const tr: Messages = {
     soldNote: 'Bu parça satıldı. Benzerini sizin için örebilirim.',
     orderSimilar: 'Benzerini sipariş et',
     waMessageSold: 'Merhaba! Satılan “{product}” ürününün benzerini sipariş etmek istiyorum.',
+    photoLabel: 'Fotoğraf {n}',
   },
 };
 
@@ -234,6 +237,7 @@ const en: Messages = {
     soldNote: 'This piece has been sold. I can crochet a similar one for you.',
     orderSimilar: 'Order a similar one',
     waMessageSold: 'Hello! I’d like to order a piece similar to the sold “{product}”.',
+    photoLabel: 'Photo {n}',
   },
 };
 
@@ -321,6 +325,7 @@ const de: Messages = {
     soldNote: 'Dieses Stück ist verkauft. Gern häkle ich ein ähnliches für Sie.',
     orderSimilar: 'Ein ähnliches bestellen',
     waMessageSold: 'Hallo! Ich möchte ein ähnliches Stück wie das verkaufte „{product}“ bestellen.',
+    photoLabel: 'Foto {n}',
   },
 };
 

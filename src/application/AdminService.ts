@@ -2,7 +2,7 @@ import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ImageProcessor } from '../domain/ports/out/ImageProcessor';
-import { byOrder, Product, ProductInput, toProductInput } from '../domain/model/Product';
+import { byOrder, photoIdsOf, Product, ProductInput, toProductInput } from '../domain/model/Product';
 import { ProductPatch } from '../domain/ports/in/CatalogAdmin';
 import { ProductCategory } from '../domain/model/ProductCategory';
 
@@ -79,9 +79,12 @@ export class AdminService implements CatalogAdmin {
     await this.assertSlugFree(input.slug, id);
     const existing = await this.products.findById(id);
     const updated = await this.products.update(id, input);
-    // A replaced photo leaves the previous image row orphaned — delete it.
-    if (updated && existing?.imageId && existing.imageId !== input.imageId) {
-      await this.images.delete(existing.imageId);
+    // Photos removed or replaced in this save are no longer used — delete them.
+    if (updated && existing) {
+      const kept = new Set(photoIdsOf(input));
+      for (const imageId of photoIdsOf(existing)) {
+        if (!kept.has(imageId)) await this.images.delete(imageId);
+      }
     }
     return updated;
   }
@@ -118,30 +121,36 @@ export class AdminService implements CatalogAdmin {
   async deleteProduct(id: string): Promise<boolean> {
     const existing = await this.products.findById(id);
     const ok = await this.products.delete(id);
-    if (ok && existing?.imageId) await this.images.delete(existing.imageId);
+    if (ok && existing) {
+      for (const imageId of photoIdsOf(existing)) await this.images.delete(imageId);
+    }
     return ok;
   }
 
   async canReuseImage(imageId: string, productId?: string): Promise<boolean> {
     if (!(await this.images.exists(imageId))) return false;
     const all = await this.products.findAll();
-    return !all.some((p) => p.imageId === imageId && p.id !== productId);
+    return !all.some((p) => p.id !== productId && photoIdsOf(p).includes(imageId));
   }
 
   async discardImageIfUnused(imageId: string): Promise<void> {
-    const all = await this.products.findAll();
-    if (!all.some((p) => p.imageId === imageId)) await this.images.delete(imageId);
+    if (!(await this.usedImageIds()).has(imageId)) await this.images.delete(imageId);
   }
 
   async purgeUnusedImages(cutoff: Date): Promise<number> {
-    const [ids, all] = await Promise.all([
+    const [ids, used] = await Promise.all([
       this.images.listIdsCreatedBefore(cutoff),
-      this.products.findAll(),
+      this.usedImageIds(),
     ]);
-    const used = new Set(all.map((p) => p.imageId).filter(Boolean));
     const unused = ids.filter((id) => !used.has(id));
     for (const id of unused) await this.images.delete(id);
     return unused.length;
+  }
+
+  /** Ids of every photo any product uses (covers and galleries). */
+  private async usedImageIds(): Promise<Set<string>> {
+    const all = await this.products.findAll();
+    return new Set(all.flatMap((p) => photoIdsOf(p)));
   }
 
   /** The product (other than `exceptProductId`) that already uses `slug`, if any. */

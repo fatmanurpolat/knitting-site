@@ -107,6 +107,8 @@ function toProduct(id: string, input: ProductInput): Product {
     currency: input.currency,
     imageId: input.imageId,
     image: input.imageId ? `/media/${input.imageId}` : '',
+    galleryImageIds: [...input.galleryImageIds],
+    gallery: input.galleryImageIds.map((id) => `/media/${id}`),
     etsyUrl: input.etsyUrl,
     instagramUrl: input.instagramUrl,
     featured: input.featured,

@@ -72,6 +72,15 @@ CREATE TABLE IF NOT EXISTS product_translations (
   PRIMARY KEY (product_id, locale)
 );
 
+-- More photos of a product after its cover (products.image_id), in display order.
+CREATE TABLE IF NOT EXISTS product_images (
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  image_id    uuid NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+  position    integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, image_id)
+);
+CREATE INDEX IF NOT EXISTS product_images_image_idx ON product_images (image_id);
+
 -- Slugs a product used before it was renamed. The public site redirects these
 -- old URLs to the product's current page, so shared links keep working.
 CREATE TABLE IF NOT EXISTS product_previous_slugs (
