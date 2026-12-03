@@ -136,6 +136,9 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
   time; pick the *Kapak* (cover) photo, tick *Kaldır* to remove one. The cover
   shows on cards, the home page and link previews; the product page shows all
   photos with thumbnails. After a form error, new uploads stay in the form.
+- **Kopyala** (copy) opens a new-product form filled from an existing product,
+  with copies of its photos. Nothing is added until you save; photos of a form
+  left unsaved are removed by the cleanup after a day.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

@@ -360,13 +360,41 @@ export async function registerAdminRoutes(
       return reply.redirect(`/admin?optimized=${optimized}&saved=${savedBytes}`);
     });
 
-    g.get('/admin/products/new', async (_req, reply) => {
+    // ?from=<id> opens the form filled from another product ("Kopyala"). Its
+    // photos are copied now; if the form is left unsaved, the cleanup removes them.
+    g.get<{ Querystring: { from?: string } }>('/admin/products/new', async (req, reply) => {
+      const source = req.query.from ? await admin.getById(req.query.from) : null;
+      if (!source) {
+        return reply.view('admin/form.ejs', {
+          ...ctx,
+          mode: 'new',
+          action: '/admin/products',
+          product: draftFromFields(),
+          ...photoView(photoStateOf()),
+          error: null,
+        });
+      }
+      const copies = await admin.duplicateImages(photoIdsOf(source));
+      const photos: PhotoState = { ids: copies, cover: copies[0] ?? null };
+      const draft: Product = {
+        ...draftFromFields({}, photos),
+        category: source.category,
+        translations: {
+          ...source.translations,
+          tr: { ...source.translations.tr, name: `${source.translations.tr.name} (kopya)` },
+        },
+        priceCents: source.priceCents,
+        currency: source.currency,
+        etsyUrl: source.etsyUrl,
+        instagramUrl: source.instagramUrl,
+      };
       return reply.view('admin/form.ejs', {
         ...ctx,
         mode: 'new',
         action: '/admin/products',
-        product: draftFromFields(),
-        ...photoView(photoStateOf()),
+        product: draft,
+        ...photoView(photos),
+        copiedFrom: source.name,
         error: null,
       });
     });

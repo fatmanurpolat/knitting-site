@@ -17,6 +17,9 @@
   <main class="admin-main admin-main--narrow">
     <h1><%= mode === 'edit' ? 'Ürünü düzenle' : 'Yeni ürün' %></h1>
     <% if (error) { %><p class="auth-error"><%= error %></p><% } %>
+    <% if (locals.copiedFrom) { %>
+      <p class="notice" role="status">“<%= copiedFrom %>” ürününden kopyalandı, fotoğraflarıyla birlikte. İsmi ve istemediğin fotoğrafları değiştirip kaydet. Kaydetmezsen hiçbir şey eklenmez.</p>
+    <% } %>
 
     <form method="post" action="<%= action %>" enctype="multipart/form-data" class="stack form">
       <fieldset class="i18n-group">
@@ -126,6 +129,9 @@
       <div class="form-actions">
         <button class="btn" type="submit">Kaydet</button>
         <a class="btn btn--ghost" href="/admin">Vazgeç</a>
+        <% if (mode === 'edit') { %>
+          <a class="btn btn--ghost form-actions__copy" href="/admin/products/new?from=<%= product.id %>">Kopyasını oluştur</a>
+        <% } %>
       </div>
     </form>
   </main>

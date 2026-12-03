@@ -65,6 +65,7 @@
   <td class="cell-actions">
     <div class="row-actions">
       <a class="btn btn--sm btn--ghost" href="/admin/products/<%= p.id %>/edit">Düzenle</a>
+      <a class="btn btn--sm btn--ghost" href="/admin/products/new?from=<%= p.id %>" title="Bu ürüne benzer yeni bir ürün ekle">Kopyala</a>
       <form method="post" action="/admin/products/<%= p.id %>/delete" data-confirm="“<%= p.name %>” silinsin mi?">
         <button class="btn btn--sm btn--danger" type="submit">Sil</button>
       </form>

@@ -133,6 +133,15 @@ export class AdminService implements CatalogAdmin {
     return !all.some((p) => p.id !== productId && photoIdsOf(p).includes(imageId));
   }
 
+  async duplicateImages(imageIds: readonly string[]): Promise<string[]> {
+    const copies: string[] = [];
+    for (const id of imageIds) {
+      const image = await this.images.get(id);
+      if (image) copies.push(await this.images.save(image.bytes, image.contentType));
+    }
+    return copies;
+  }
+
   async discardImageIfUnused(imageId: string): Promise<void> {
     if (!(await this.usedImageIds()).has(imageId)) await this.images.delete(imageId);
   }

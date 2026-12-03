@@ -37,6 +37,11 @@ export interface CatalogAdmin {
    * the re-use of a photo uploaded on an earlier, failed form submit.
    */
   canReuseImage(imageId: string, productId?: string): Promise<boolean>;
+  /**
+   * Copy images (new ids, same bytes) — for "copy this product". A photo cannot
+   * be shared by two products, because saving or deleting one deletes its photos.
+   */
+  duplicateImages(imageIds: readonly string[]): Promise<string[]>;
   /** Delete the image unless a product uses it (a replaced, never-saved upload). */
   discardImageIfUnused(imageId: string): Promise<void>;
   /** Delete images stored before `cutoff` that no product uses. Returns the count. */

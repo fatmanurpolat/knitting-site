@@ -162,7 +162,8 @@ body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none
     grid-template-areas:
       "thumb name name name"
       "price price price status"
-      "order order featured actions";
+      "order order . featured"
+      "actions actions actions actions";
     gap: 0.6rem 0.75rem;
     align-items: center;
     padding: 0.9rem;
@@ -177,7 +178,8 @@ body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none
   .admin-table .cell-order { grid-area: order; width: auto; }
   .admin-table .cell-featured { grid-area: featured; justify-self: end; }
   .admin-table .cell-actions { grid-area: actions; }
-  .quick--price input { width: 100%; max-width: 8em; }
+  .admin-table .row-actions { flex-wrap: wrap; }
+  .quick--price input { width: 100%; min-width: 5em; max-width: 8em; }
 }
 
 /* ---- photos on the product form ------------------------------------------ */
@@ -192,3 +194,4 @@ body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none
 .photo-tile__opt--remove { color: #b3261e; }
 .photo-tile__new { font-size: 0.75rem; font-weight: 700; color: var(--clay-text); }
 .field-hint { font-size: 0.85rem; margin: 0.6rem 0 0; }
+.form-actions__copy { margin-left: auto; }
