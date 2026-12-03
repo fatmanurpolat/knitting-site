@@ -47,19 +47,22 @@ src/
 │   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus, SiteSettings
 │   └── ports/
 │       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes) · SiteSettingsAdmin
+│       │        · AdminAccount (log-in, password)
 │       └── out/ ProductRepository (reads+writes) · ImageStore (bytes) · ImageProcessor (resize)
-│                · SettingsRepository (site settings)
+│                · SettingsRepository (site settings) · AdminPasswordRepository
 ├── application/
 │   ├── CatalogService.ts       reads; implements CatalogQueries
 │   ├── AdminService.ts         writes/validation; implements CatalogAdmin
-│   └── SiteSettingsService.ts  brand/texts/photos overrides; implements SiteSettingsAdmin
+│   ├── SiteSettingsService.ts  brand/texts/photos overrides; implements SiteSettingsAdmin
+│   └── AdminAccountService.ts  dashboard log-in + password change; implements AdminAccount
 ├── adapters/
 │   ├── in/web/                 DRIVING: Fastify + EJS (pages, /media/:id)
 │   ├── in/admin/               DRIVING: single-user dashboard (auth, CRUD, upload)
 │   ├── in/static-site/         DRIVING: renders EJS → static HTML (no-DB mode)
 │   └── out/persistence/        DRIVEN adapters
-│       ├── Postgres{ProductRepository,ImageStore,SettingsRepository}.ts + db.ts (migrate/seed)
-│       ├── InMemory{ProductRepository,ImageStore,SettingsRepository}.ts   (no-DB fallback)
+│       ├── Postgres{ProductRepository,ImageStore,SettingsRepository,AdminPasswordRepository}.ts
+│       │   + db.ts (migrate/seed)
+│       ├── InMemory{…}.ts      (no-DB fallback)
 │       └── catalog.seed.ts     starter catalog (+ image files → DB on seed)
 └── infrastructure/
     ├── config.ts               env → typed config (brand, db, admin)
@@ -162,6 +165,12 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
     code still reach the fields you did not change.
   - Stored in the `site_settings` table. Without a database the changes last
     until the app restarts, and the static export uses the built-in values.
+  - *Şifre*: change the dashboard password (at least 10 characters). The new
+    password is stored as a scrypt hash and replaces `ADMIN_PASSWORD`; other
+    devices are signed out. **Lost it?** Change `ADMIN_PASSWORD` on the server
+    and restart: the panel password applies only while `ADMIN_PASSWORD` is the
+    value it was set under. Needs the database (without one the form is off).
+    `ADMIN_PASSWORD` must stay set: empty, it turns the dashboard off.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.

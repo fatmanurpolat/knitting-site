@@ -1,6 +1,10 @@
 import { FastifyInstance } from 'fastify';
 import { CatalogAdmin } from '../../../domain/ports/in/CatalogAdmin';
 import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
+import { AdminAccount } from '../../../domain/ports/in/AdminAccount';
+import { MIN_PASSWORD_LENGTH } from '../../../application/AdminAccountService';
+import { setLoginCookie } from './auth';
+import { clearFailedLogins, loginThrottled, recordFailedLogin } from './loginThrottle';
 import { AppConfig } from '../../../infrastructure/config';
 import { DEFAULT_LOCALE, isLocale, Locale, LOCALES } from '../../../domain/model/Locale';
 import { BrandOverrides, SITE_PHOTO_SLOTS, SitePhotoSlot } from '../../../domain/model/SiteSettings';
@@ -13,6 +17,7 @@ interface SettingsDeps {
   config: AppConfig;
   admin: CatalogAdmin;
   siteSettings: SiteSettingsAdmin;
+  account: AdminAccount;
   /** Shared dashboard view data (brand name, limits, …). */
   ctx: Record<string, unknown>;
 }
@@ -32,6 +37,7 @@ const NOTICES: Record<string, string> = {
   photo: 'Fotoğraf kaydedildi.',
   reset: 'Fotoğraf varsayılana döndü.',
   texts: 'Metinler kaydedildi.',
+  password: 'Şifre değiştirildi. Diğer cihazlardaki oturumlar kapandı.',
 };
 
 function isPhotoSlot(value: string): value is SitePhotoSlot {
@@ -99,7 +105,7 @@ function parseBrand(fields: Record<string, string | undefined>, config: AppConfi
  */
 export function registerSettingsRoutes(
   g: FastifyInstance,
-  { config, admin, siteSettings, ctx }: SettingsDeps,
+  { config, admin, siteSettings, account, ctx }: SettingsDeps,
 ): void {
   const renderGeneral = (
     reply: import('fastify').FastifyReply,
@@ -257,5 +263,53 @@ export function registerSettingsRoutes(
     await siteSettings.update({ ...current, texts: { ...current.texts, [lang]: { ...kept, ...overrides } } });
     return reply.redirect(`/admin/settings/texts?lang=${lang}&done=texts`, 303);
   });
-}
 
+  // ── password ──────────────────────────────────────────────────────────────
+  const renderPassword = (
+    reply: import('fastify').FastifyReply,
+    extra: { notice?: string | null; error?: string | null } = {},
+  ) =>
+    reply.view('admin/settings.ejs', {
+      ...ctx,
+      tab: 'password',
+      adminUser: config.admin.user,
+      canChange: account.canChangePassword(),
+      usingPanelPassword: account.usingPanelPassword(),
+      minLength: MIN_PASSWORD_LENGTH,
+      notice: extra.notice ?? null,
+      error: extra.error ?? null,
+      usingDatabase: !!config.database.url,
+    });
+
+  g.get<{ Querystring: { done?: string } }>('/admin/settings/password', async (req, reply) => {
+    return renderPassword(reply, { notice: NOTICES[req.query.done ?? ''] ?? null });
+  });
+
+  g.post<{ Body: { current?: string; next?: string; confirm?: string } }>(
+    '/admin/settings/password',
+    async (req, reply) => {
+      if (loginThrottled(req.ip)) {
+        reply.code(429);
+        return renderPassword(reply, { error: 'Çok fazla yanlış deneme. Birkaç dakika sonra tekrar deneyin.' });
+      }
+      const { current = '', next = '', confirm = '' } = req.body ?? {};
+      if (!(await account.verify(config.admin.user, current))) {
+        recordFailedLogin(req.ip);
+        reply.code(400);
+        return renderPassword(reply, { error: 'Şu anki şifre yanlış.' });
+      }
+      clearFailedLogins(req.ip);
+      try {
+        if (next !== confirm) throw new ValidationError('Yeni şifre ile tekrarı aynı değil.');
+        await account.changePassword(next);
+      } catch (err) {
+        if (!(err instanceof ValidationError)) throw err;
+        reply.code(400);
+        return renderPassword(reply, { error: err.message });
+      }
+      // Keep this device signed in with the new session version.
+      setLoginCookie(reply, config, account.sessionVersion());
+      return reply.redirect('/admin/settings/password?done=password', 303);
+    },
+  );
+}

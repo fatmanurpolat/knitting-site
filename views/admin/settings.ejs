@@ -20,9 +20,10 @@
     <nav class="tabs" aria-label="Ayar bölümleri">
       <a class="tabs__tab<%= tab === 'general' ? ' is-active' : '' %>" href="/admin/settings"<%- tab === 'general' ? ' aria-current="page"' : '' %>>Marka ve fotoğraflar</a>
       <a class="tabs__tab<%= tab === 'texts' ? ' is-active' : '' %>" href="/admin/settings/texts"<%- tab === 'texts' ? ' aria-current="page"' : '' %>>Sayfa metinleri</a>
+      <a class="tabs__tab<%= tab === 'password' ? ' is-active' : '' %>" href="/admin/settings/password"<%- tab === 'password' ? ' aria-current="page"' : '' %>>Şifre</a>
     </nav>
 
-    <% if (!usingDatabase) { %>
+    <% if (!usingDatabase && tab !== 'password') { %>
       <p class="notice">Veritabanı bağlı değil: değişiklikler uygulama yeniden başlayınca kaybolur.</p>
     <% } %>
     <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
@@ -76,6 +77,35 @@
           <% }) %>
         </ul>
       </section>
+    <% } else if (tab === 'password') { %>
+      <% if (!canChange) { %>
+        <p class="notice">Şifre panelden değiştirilemez: bu kurulumda veritabanı yok. Şifre sunucudaki <code>ADMIN_PASSWORD</code> değeridir.</p>
+      <% } else { %>
+        <form method="post" action="/admin/settings/password" class="stack form settings-section">
+          <h2>Panel şifresini değiştir</h2>
+          <p class="muted field-hint">
+            <%= usingPanelPassword ? 'Şu an panelden belirlediğiniz şifre geçerli.' : 'Şu an sunucudaki ADMIN_PASSWORD şifresi geçerli.' %>
+            Şifreyi değiştirince diğer cihazlardaki oturumlar kapanır; bu cihazda oturumunuz açık kalır.
+          </p>
+          <input type="text" name="username" value="<%= locals.adminUser || 'admin' %>" autocomplete="username" hidden />
+          <label>Şu anki şifre
+            <input type="password" name="current" autocomplete="current-password" required />
+          </label>
+          <label>Yeni şifre (en az <%= minLength %> karakter)
+            <input type="password" name="next" autocomplete="new-password" minlength="<%= minLength %>" maxlength="200" required />
+          </label>
+          <label>Yeni şifre (tekrar)
+            <input type="password" name="confirm" autocomplete="new-password" minlength="<%= minLength %>" maxlength="200" required />
+          </label>
+          <div class="form-actions">
+            <button class="btn" type="submit">Şifreyi değiştir</button>
+          </div>
+        </form>
+        <p class="muted field-hint">
+          Şifreyi unutursanız: sunucuda <code>ADMIN_PASSWORD</code> değerini değiştirip uygulamayı yeniden başlatın.
+          O zaman yeni <code>ADMIN_PASSWORD</code> ile giriş yaparsınız.
+        </p>
+      <% } %>
     <% } else { %>
       <nav class="tabs tabs--small" aria-label="Dil">
         <% languages.forEach(function (l) { %>

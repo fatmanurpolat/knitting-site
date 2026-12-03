@@ -13,7 +13,9 @@ import {
   ProductFilter,
 } from '../../../application/productFilter';
 import { effectiveBrand, formatPrice } from '../web/viewModel';
-import { checkCredentials, clearLoginCookie, isAuthenticated, setLoginCookie } from './auth';
+import { clearLoginCookie, isAuthenticated, setLoginCookie } from './auth';
+import { clearFailedLogins, loginThrottled, recordFailedLogin } from './loginThrottle';
+import { AdminAccount } from '../../../domain/ports/in/AdminAccount';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, MAX_PHOTOS, ParsedForm, readMultipart } from './multipart';
 import { registerSettingsRoutes } from './settingsRoutes';
 import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
@@ -22,6 +24,7 @@ interface AdminDeps {
   config: AppConfig;
   admin: CatalogAdmin;
   siteSettings: SiteSettingsAdmin;
+  account: AdminAccount;
 }
 
 // ── CSRF defence: state-changing admin requests must be same-origin ──────────
@@ -34,29 +37,6 @@ function isSameOriginWrite(req: FastifyRequest): boolean {
     return new URL(src).host === host;
   } catch {
     return false;
-  }
-}
-
-// ── Login brute-force throttle (per client IP; requires trustProxy) ──────────
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX = 10;
-const loginAttempts = new Map<string, { count: number; first: number }>();
-function loginThrottled(ip: string): boolean {
-  const rec = loginAttempts.get(ip);
-  if (!rec) return false;
-  if (Date.now() - rec.first > LOGIN_WINDOW_MS) {
-    loginAttempts.delete(ip);
-    return false;
-  }
-  return rec.count >= LOGIN_MAX;
-}
-function recordFailedLogin(ip: string): void {
-  const now = Date.now();
-  const rec = loginAttempts.get(ip);
-  if (!rec || now - rec.first > LOGIN_WINDOW_MS) {
-    loginAttempts.set(ip, { count: 1, first: now });
-  } else {
-    rec.count++;
   }
 }
 
@@ -241,7 +221,7 @@ function draftFromFields(fields: Record<string, string> = {}, photos: PhotoState
 
 export async function registerAdminRoutes(
   app: FastifyInstance,
-  { config, admin, siteSettings }: AdminDeps,
+  { config, admin, siteSettings, account }: AdminDeps,
 ): Promise<void> {
   const ctx = {
     // A getter: the brand name can change in Site ayarları (spreading reads it anew).
@@ -255,11 +235,11 @@ export async function registerAdminRoutes(
 
   // ── public: login / logout ────────────────────────────────────────────────
   app.get<{ Querystring: { error?: string } }>('/admin/login', async (req, reply) => {
-    if (isAuthenticated(req)) return reply.redirect('/admin');
+    if (isAuthenticated(req, account.sessionVersion())) return reply.redirect('/admin');
     return reply.view('admin/login.ejs', {
       ...ctx,
       error: req.query.error ? 'Kullanıcı adı veya şifre hatalı.' : null,
-      disabled: !config.admin.password,
+      disabled: !account.enabled(),
     });
   });
 
@@ -269,14 +249,14 @@ export async function registerAdminRoutes(
       return reply.view('admin/login.ejs', {
         ...ctx,
         error: 'Çok fazla başarısız deneme. Birkaç dakika sonra tekrar deneyin.',
-        disabled: !config.admin.password,
+        disabled: !account.enabled(),
       });
     }
     const user = (req.body?.user ?? config.admin.user).trim();
     const password = req.body?.password ?? '';
-    if (checkCredentials(config, user, password)) {
-      loginAttempts.delete(req.ip);
-      setLoginCookie(reply, config);
+    if (await account.verify(user, password)) {
+      clearFailedLogins(req.ip);
+      setLoginCookie(reply, config, account.sessionVersion());
       return reply.redirect('/admin');
     }
     recordFailedLogin(req.ip);
@@ -291,7 +271,7 @@ export async function registerAdminRoutes(
   // ── guarded: everything else under /admin ──────────────────────────────────
   await app.register(async (g) => {
     g.addHook('onRequest', async (req, reply) => {
-      if (!isAuthenticated(req)) {
+      if (!isAuthenticated(req, account.sessionVersion())) {
         return reply.redirect('/admin/login');
       }
       // Block cross-site writes (create/update/delete) as CSRF defence-in-depth.
@@ -546,7 +526,7 @@ export async function registerAdminRoutes(
       return reply.redirect(`/admin/trash?deleted=${deleted}`);
     });
 
-    registerSettingsRoutes(g, { config, admin, siteSettings, ctx });
+    registerSettingsRoutes(g, { config, admin, siteSettings, account, ctx });
 
     /**
      * Show the form again with everything the user entered: the price as typed

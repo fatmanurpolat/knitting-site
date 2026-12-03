@@ -2,15 +2,19 @@ import type { Pool } from 'pg';
 import { CatalogService } from '../application/CatalogService';
 import { AdminService } from '../application/AdminService';
 import { SiteSettingsService } from '../application/SiteSettingsService';
+import { AdminAccountService } from '../application/AdminAccountService';
 import { CatalogQueries } from '../domain/ports/in/CatalogQueries';
 import { CatalogAdmin } from '../domain/ports/in/CatalogAdmin';
 import { SiteSettingsAdmin } from '../domain/ports/in/SiteSettingsAdmin';
+import { AdminAccount } from '../domain/ports/in/AdminAccount';
+import { AdminPasswordRepository } from '../domain/ports/out/AdminPasswordRepository';
 import { SettingsRepository } from '../domain/ports/out/SettingsRepository';
 import { ImageStore } from '../domain/ports/out/ImageStore';
 import { ProductRepository } from '../domain/ports/out/ProductRepository';
 import { InMemoryProductRepository } from '../adapters/out/persistence/InMemoryProductRepository';
 import { InMemoryImageStore } from '../adapters/out/persistence/InMemoryImageStore';
 import { InMemorySettingsRepository } from '../adapters/out/persistence/InMemorySettingsRepository';
+import { InMemoryAdminPasswordRepository } from '../adapters/out/persistence/InMemoryAdminPasswordRepository';
 import { SharpImageProcessor } from '../adapters/out/images/SharpImageProcessor';
 import { AppConfig } from './config';
 
@@ -24,6 +28,7 @@ export interface Container {
   readonly catalog: CatalogQueries;
   readonly admin: CatalogAdmin;
   readonly siteSettings: SiteSettingsAdmin;
+  readonly account: AdminAccount;
   readonly images: ImageStore;
   readonly usingDatabase: boolean;
   close(): Promise<void>;
@@ -33,6 +38,7 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
   let productRepository: ProductRepository;
   let imageStore: ImageStore;
   let settingsRepository: SettingsRepository;
+  let passwordRepository: AdminPasswordRepository;
   let pool: Pool | null = null;
 
   if (config.database.url) {
@@ -45,6 +51,9 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
     );
     const { PostgresImageStore } = await import('../adapters/out/persistence/PostgresImageStore');
     const { PostgresSettingsRepository } = await import('../adapters/out/persistence/PostgresSettingsRepository');
+    const { PostgresAdminPasswordRepository } = await import(
+      '../adapters/out/persistence/PostgresAdminPasswordRepository'
+    );
 
     pool = createPool(config.database.url);
     await waitForDb(pool);
@@ -58,14 +67,23 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
     productRepository = new PostgresProductRepository(pool);
     imageStore = new PostgresImageStore(pool);
     settingsRepository = new PostgresSettingsRepository(pool);
+    passwordRepository = new PostgresAdminPasswordRepository(pool);
   } else {
     productRepository = new InMemoryProductRepository();
     imageStore = new InMemoryImageStore();
     settingsRepository = new InMemorySettingsRepository();
+    passwordRepository = new InMemoryAdminPasswordRepository();
   }
 
   const siteSettings = new SiteSettingsService(settingsRepository);
   await siteSettings.init();
+  const account = new AdminAccountService(passwordRepository, {
+    user: config.admin.user,
+    envPassword: config.admin.password,
+    sessionSecret: config.admin.sessionSecret,
+    persistent: pool !== null,
+  });
+  await account.init();
   const catalog = new CatalogService(productRepository);
   // The site's own photos (Site ayarları) count as used, like product photos.
   const admin = new AdminService(productRepository, imageStore, new SharpImageProcessor(), () =>
@@ -76,6 +94,7 @@ export async function buildContainer(config: AppConfig): Promise<Container> {
     catalog,
     admin,
     siteSettings,
+    account,
     images: imageStore,
     usingDatabase: pool !== null,
     close: async () => {
