@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <%- include('_head', { title: 'Çöp kutusu' }) %>
+</head>
+<body class="admin">
+  <header class="admin-bar">
+    <div class="admin-bar__inner">
+      <a class="admin-bar__brand" href="/admin"><%= brandName %> · Panel</a>
+      <nav class="admin-bar__nav">
+        <a href="/admin">← Ürünler</a>
+        <form method="post" action="/admin/logout"><button class="linkbtn" type="submit">Çıkış</button></form>
+      </nav>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <div class="admin-head">
+      <h1>Çöp kutusu <span class="muted">(<%= trash.length %>)</span></h1>
+      <% if (trash.length) { %>
+        <form method="post" action="/admin/trash/empty" data-confirm="Çöp kutusundaki <%= trash.length %> ürün ve fotoğrafları kalıcı olarak silinsin mi? Bu geri alınamaz.">
+          <button class="btn btn--sm btn--danger" type="submit">Çöp kutusunu boşalt</button>
+        </form>
+      <% } %>
+    </div>
+    <p class="muted">Buradaki ürünler sitede görünmez. Her ürün çöp kutusuna taşındıktan <%= retentionDays %> gün sonra fotoğraflarıyla birlikte kalıcı olarak silinir.</p>
+    <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+
+    <% if (trash.length === 0) { %>
+      <p class="muted">Çöp kutusu boş.</p>
+    <% } else { %>
+      <div class="table-wrap">
+        <table class="admin-table admin-table--trash">
+          <thead>
+            <tr><th>Görsel</th><th>Ürün</th><th>Silindiği tarih</th><th>Kalıcı silinme</th><th></th></tr>
+          </thead>
+          <tbody>
+            <% trash.forEach(function (p) { %>
+              <tr>
+                <td class="cell-thumb"><% if (p.image) { %><img src="<%= p.image %>" alt="" /><% } else { %><span class="noimg">—</span><% } %></td>
+                <td class="cell-name"><strong><%= p.name %></strong><br /><span class="muted mono"><%= p.slug %></span></td>
+                <td class="cell-date"><%= formatDate(p.deletedAt) %></td>
+                <td class="cell-date"><%= purgeDate(p.deletedAt) %></td>
+                <td class="cell-actions">
+                  <div class="row-actions">
+                    <form method="post" action="/admin/products/<%= p.id %>/restore">
+                      <input type="hidden" name="back" value="/admin" />
+                      <button class="btn btn--sm" type="submit">Geri al</button>
+                    </form>
+                    <form method="post" action="/admin/products/<%= p.id %>/purge" data-confirm="“<%= p.name %>” ve fotoğrafları kalıcı olarak silinsin mi? Bu geri alınamaz.">
+                      <button class="btn btn--sm btn--danger" type="submit">Kalıcı sil</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </main>
+  <script src="/js/admin.js" defer></script>
+</body>
+</html>

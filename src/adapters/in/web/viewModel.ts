@@ -6,6 +6,8 @@ import { Locale, LOCALES } from '../../../domain/model/Locale';
 import { getMessages, Messages } from '../../../i18n/messages';
 import { localizeHref, productPath } from '../../../i18n/urls';
 import { Product } from '../../../domain/model/Product';
+import { EMPTY_SITE_SETTINGS, SITE_PHOTO_SLOTS, SitePhotoSlot, SiteSettings } from '../../../domain/model/SiteSettings';
+import { applyTextOverrides } from '../../../i18n/editableTexts';
 
 export type PageKey = 'home' | 'story' | 'dolls' | 'bags' | 'contact';
 
@@ -59,6 +61,33 @@ export interface BaseViewModel {
   assetVersion: string;
   /** Cloudflare Web Analytics beacon token ('' ⇒ no analytics script). */
   analyticsToken: string;
+  /** Photo slot → URL of the picture to show: the owner's photo or the built-in one. */
+  sitePhotos: Record<SitePhotoSlot, string>;
+}
+
+/** The pictures shipped in /public/images, used until the owner uploads their own. */
+export const DEFAULT_SITE_PHOTOS: Record<SitePhotoSlot, string> = {
+  hero: '/images/hero-monkey.jpeg',
+  storyPortrait: '/images/story-portrait.png',
+  storyProcess1: '/images/story-process-1.png',
+  storyProcess2: '/images/story-process-2.png',
+  storyProcess3: '/images/story-process-3.jpeg',
+};
+
+/** Photo slot → URL of the picture to show (the owner's photo or the built-in one). */
+export function sitePhotoUrls(settings: SiteSettings = EMPTY_SITE_SETTINGS): Record<SitePhotoSlot, string> {
+  return Object.fromEntries(
+    SITE_PHOTO_SLOTS.map((slot) => {
+      const id = settings.photos[slot];
+      return [slot, id ? `/media/${id}` : DEFAULT_SITE_PHOTOS[slot]];
+    }),
+  ) as Record<SitePhotoSlot, string>;
+}
+
+/** The brand details with the owner's dashboard changes applied. */
+export function effectiveBrand(config: AppConfig, settings: SiteSettings = EMPTY_SITE_SETTINGS): AppConfig['brand'] {
+  const overrides = Object.fromEntries(Object.entries(settings.brand).filter(([, v]) => !!v));
+  return { ...config.brand, ...overrides };
 }
 
 /**
@@ -144,8 +173,9 @@ export function buildOrderLinks(
   if (!NO_WHATSAPP.has(brand.whatsappUrl)) {
     // Replacement-function form so a '$' in the product name is not interpreted
     // as a special replacement pattern ($&, $', $$, …).
+    const template = product.status === 'sold' ? t.product.waMessageSold : t.product.waMessage;
     const message =
-      t.product.waMessage.replace('{product}', () => product.name) +
+      template.replace('{product}', () => product.name) +
       (productUrl ? `\n${productUrl}` : '');
     const sep = brand.whatsappUrl.includes('?') ? '&' : '?';
     whatsapp = `${brand.whatsappUrl}${sep}text=${encodeURIComponent(message)}`;
@@ -164,8 +194,7 @@ export function buildOrderLinks(
 export function productViewData(
   product: Product,
   config: AppConfig,
-  locale: Locale,
-  t: Messages,
+  view: Pick<BaseViewModel, 'locale' | 't' | 'brand'>,
 ): {
   product: Product;
   orderLinks: OrderLinks;
@@ -173,6 +202,7 @@ export function productViewData(
   metaDescription: string;
   ogImage: string;
 } {
+  const { locale, t, brand } = view;
   const productUrl = config.siteUrl
     ? config.siteUrl + localizeHref(locale, productPath(product.category, product.slug))
     : '';
@@ -184,7 +214,7 @@ export function productViewData(
       : '';
   return {
     product,
-    orderLinks: buildOrderLinks(product, config.brand, t, productUrl),
+    orderLinks: buildOrderLinks(product, brand, t, productUrl),
     metaTitle: product.name,
     metaDescription: product.description,
     ogImage,
@@ -196,8 +226,9 @@ export function baseViewModel(
   activePage: PageKey,
   year: number,
   locale: Locale,
+  settings: SiteSettings = EMPTY_SITE_SETTINGS,
 ): BaseViewModel {
-  const t = getMessages(locale);
+  const t = applyTextOverrides(getMessages(locale), settings.texts[locale]);
   const nav: NavItem[] = PAGE_ORDER.map((key) => ({
     key,
     href: localizeHref(locale, PAGE_PATH[key]),
@@ -210,7 +241,7 @@ export function baseViewModel(
     active: l === locale,
   }));
   return {
-    brand: config.brand,
+    brand: effectiveBrand(config, settings),
     locale,
     t,
     activePage,
@@ -221,5 +252,53 @@ export function baseViewModel(
     formatPrice: makeFormatPrice(locale),
     assetVersion: assetVersion(config.publicDir),
     analyticsToken: config.analytics.cloudflareToken,
+    sitePhotos: sitePhotoUrls(settings),
   };
+}
+
+/** A category tile on the home page. */
+export interface HomeCategory {
+  key: 'dolls' | 'bags';
+  href: string;
+  count: number;
+  /** Photo of the category's first piece that has one ('' when none has). */
+  image: string;
+}
+
+/**
+ * The home page's catalog data, shared by the Fastify server and the static
+ * generator: the featured pieces, a second hero photo (a bag, so the hero shows
+ * both kinds of pieces), one tile per category and a gallery of other pieces.
+ */
+export function homeViewData(
+  featured: Product[],
+  dolls: Product[],
+  bags: Product[],
+  locale: Locale,
+): {
+  featured: Product[];
+  categories: HomeCategory[];
+  heroAccent: Product | null;
+  gallery: Product[];
+} {
+  // Each photo appears once on the page where possible: the featured pieces
+  // first, then the second hero photo, the category tiles and the gallery take
+  // pieces not shown yet.
+  const withImage = (list: Product[]) => list.filter((p) => !!p.image);
+  const used = new Set(featured.map((p) => p.id));
+  const take = (list: Product[], accept: (p: Product) => boolean = () => true): Product | null => {
+    const pick = withImage(list).find((p) => !used.has(p.id) && accept(p)) ?? null;
+    if (pick) used.add(pick.id);
+    return pick;
+  };
+  const heroAccent = take(bags, (p) => p.status !== 'sold');
+  const tileImage = (list: Product[]) => (take(list) ?? withImage(list)[0])?.image ?? '';
+  const categories: HomeCategory[] = [
+    { key: 'dolls', href: localizeHref(locale, '/dolls'), count: dolls.length, image: tileImage(dolls) },
+    { key: 'bags', href: localizeHref(locale, '/bags'), count: bags.length, image: tileImage(bags) },
+  ];
+  // The gallery layout has one large tile and rows of four: 9 or 5 pieces.
+  const rest = withImage([...dolls, ...bags]).filter((p) => !used.has(p.id));
+  const size = rest.length >= 9 ? 9 : rest.length >= 5 ? 5 : rest.length;
+  return { featured, categories, heroAccent, gallery: rest.slice(0, size) };
 }

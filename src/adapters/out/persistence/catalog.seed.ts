@@ -161,9 +161,12 @@ export const CATALOG_SEED: readonly Product[] = Object.freeze(
     currency: 'TRY',
     imageId: null,
     image: e.image, // static file path in no-DB mode
+    galleryImageIds: [],
+    gallery: [],
     etsyUrl: '#etsy-link',
     instagramUrl: '#instagram-dm',
     featured: e.featured,
     order: e.order,
+    status: 'available' as const,
   })),
 );

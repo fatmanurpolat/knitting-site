@@ -30,7 +30,7 @@ can be added later once there's traction.
 
 | Route      | Page        | Content                                            |
 |------------|-------------|----------------------------------------------------|
-| `/`        | Home        | Hero, featured pieces, promises, story teaser      |
+| `/`        | Home        | Hero, promises, category tiles, featured pieces, gallery, how to order, studio teaser |
 | `/story`   | Our Story   | Maker portrait, story, "how a piece is made"       |
 | `/dolls`   | Dolls       | Gallery of dolls (from the catalog)                |
 | `/bags`    | Bags        | Gallery of bags (from the catalog)                 |
@@ -44,21 +44,28 @@ can be added later once there's traction.
 ```
 src/
 ├── domain/                     the core — no framework, no I/O
-│   ├── model/                  Product (+ ProductInput), ProductCategory
+│   ├── model/                  Product (+ ProductInput), ProductCategory, ProductStatus, SiteSettings
 │   └── ports/
-│       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes)
-│       └── out/ ProductRepository (reads+writes) · ImageStore (bytes)
+│       ├── in/  CatalogQueries (reads) · CatalogAdmin (dashboard writes) · SiteSettingsAdmin
+│       │        · AdminAccount (log-in, password) · ProductTranslation ("Türkçeden çevir")
+│       └── out/ ProductRepository (reads+writes) · ImageStore (bytes) · ImageProcessor (resize)
+│                · SettingsRepository (site settings) · AdminPasswordRepository · TextTranslator
 ├── application/
 │   ├── CatalogService.ts       reads; implements CatalogQueries
-│   └── AdminService.ts         writes/validation; implements CatalogAdmin
+│   ├── AdminService.ts         writes/validation; implements CatalogAdmin
+│   ├── SiteSettingsService.ts  brand/texts/photos overrides; implements SiteSettingsAdmin
+│   ├── AdminAccountService.ts  dashboard log-in + password change; implements AdminAccount
+│   └── ProductTranslationService.ts  TR → EN/DE for the product form; implements ProductTranslation
 ├── adapters/
 │   ├── in/web/                 DRIVING: Fastify + EJS (pages, /media/:id)
 │   ├── in/admin/               DRIVING: single-user dashboard (auth, CRUD, upload)
 │   ├── in/static-site/         DRIVING: renders EJS → static HTML (no-DB mode)
 │   └── out/persistence/        DRIVEN adapters
-│       ├── Postgres{ProductRepository,ImageStore}.ts + db.ts (migrate/seed)
-│       ├── InMemory{ProductRepository,ImageStore}.ts   (no-DB fallback)
-│       └── catalog.seed.ts     starter catalog (+ image files → DB on seed)
+│       ├── Postgres{ProductRepository,ImageStore,SettingsRepository,AdminPasswordRepository}.ts
+│       │   + db.ts (migrate/seed)
+│       ├── InMemory{…}.ts      (no-DB fallback)
+│       ├── catalog.seed.ts     starter catalog (+ image files → DB on seed)
+│       └── ../translation/     DeepLTranslator · ClaudeTranslator (TextTranslator)
 └── infrastructure/
     ├── config.ts               env → typed config (brand, db, admin)
     ├── container.ts            composition root — picks Postgres or in-memory
@@ -120,6 +127,68 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
   each starter photo from `public/images` into the DB. From then on product
   images come from Postgres.
 - Set the real product **prices** and swap photos from the dashboard.
+- **Photos are shrunk on upload.** The app turns each photo upright, fits it in
+  1600 × 1600 px and stores it as WebP. It removes the EXIF data (camera, GPS
+  location). The upload limit is 20 MB. Animated GIF/WebP files stay as they are.
+- **Status** per product: *Satışta* (on sale), *Satıldı* (sold: stays on the
+  site with a "Satıldı" badge; the WhatsApp button asks for a similar piece) or
+  *Gizli* (hidden: not on the site, the static export or the home page).
+- **Quick changes in the product list:** the star toggles *featured*, the
+  status select saves on change, and the price field saves with *Kaydet* or
+  Enter. They are plain forms, so they also work without JavaScript.
+- **Order:** the list is grouped into dolls and bags. Drag a row by its ⠿
+  handle (mouse or finger) or use the ↑ ↓ buttons. The site shows the products
+  in the same order. On a phone, each row is shown as a card.
+- **Several photos per product** (up to 10). Choose more than one file at a
+  time; pick the *Kapak* (cover) photo, tick *Kaldır* to remove one. The cover
+  shows on cards, the home page and link previews; the product page shows all
+  photos with thumbnails. After a form error, new uploads stay in the form.
+- **Kopyala** (copy) opens a new-product form filled from an existing product,
+  with copies of its photos. Nothing is added until you save; photos of a form
+  left unsaved are removed by the cleanup after a day.
+- **Türkçeden çevir** (translate from Turkish) on the product form fills the
+  English and German name and description from the Turkish ones. Check the
+  text, then save: nothing is stored until *Kaydet*. Only Turkish is required;
+  the other languages can also be typed by hand or left empty. The button shows
+  only when a translation key is set:
+  - `DEEPL_API_KEY`: DeepL API (a free key, ending in `:fx`, gives 500,000
+    characters a month).
+  - `ANTHROPIC_API_KEY`: the Claude API (model `claude-opus-5-5`). If a safety
+    check declines a request, the API tries its recommended fallback model
+    (server-side fallback is on).
+  - With both keys DeepL is used; `TRANSLATION_PROVIDER=claude` picks Claude.
+  - The Turkish name and description are sent to that service. The panel
+    allows 40 translations in 10 minutes.
+- **Search and filters** above the list: free text (all names and the slug;
+  "canta" also finds "Çanta"), category, status, and "missing" (translation,
+  price or photo). Rows show an *EN eksik* / *DE eksik* tag when that language
+  has no name, or no description while Turkish has one. Ordering is off while a
+  filter other than category is on.
+- **Trash:** *Sil* moves a product to the trash (off the site, photos kept);
+  the notice offers *Geri al* (undo). The *Çöp kutusu* page restores or
+  deletes for good. Products are deleted for good, with their photos, 30 days
+  after they were trashed (the app's 6-hourly cleanup).
+- **Site ayarları** (site settings, link in the top bar):
+  - *Marka ve fotoğraflar*: brand name, Instagram (user name or link), WhatsApp
+    number and e-mail. They replace the `BRAND_*` values on every page and in
+    the order buttons. The site's own photos (home hero, the story portrait and
+    the three "how it is made" steps): choosing a file uploads it at once;
+    *Varsayılana dön* brings the shipped picture back.
+  - *Sayfa metinleri*: the texts of the home, story, dolls/bags, contact pages
+    and the footer, per language (TR/EN/DE). An emptied field goes back to the
+    built-in text. Only changed texts are stored, so later text updates in the
+    code still reach the fields you did not change.
+  - Stored in the `site_settings` table. Without a database the changes last
+    until the app restarts, and the static export uses the built-in values.
+  - *Şifre*: change the dashboard password (at least 10 characters). The new
+    password is stored as a scrypt hash and replaces `ADMIN_PASSWORD`; other
+    devices are signed out. **Lost it?** Change `ADMIN_PASSWORD` on the server
+    and restart: the panel password applies only while `ADMIN_PASSWORD` is the
+    value it was set under. Needs the database (without one the form is off).
+    `ADMIN_PASSWORD` must stay set: empty, it turns the dashboard off.
+- Photos stored before this change can be large. If there are photos over 1 MB,
+  the product list shows a **Fotoğrafları küçült** button. It shrinks them in
+  place, so products keep their photos.
 
 How storage is chosen: if `DATABASE_URL` is set (as in `docker-compose.yml`) the
 app uses **Postgres** and enables the dashboard; otherwise it falls back to the
@@ -127,6 +196,8 @@ in-memory seed with file images (handy for the static generator).
 
 Environment (see `.env.example` / `docker-compose.yml`): `DATABASE_URL`,
 `ADMIN_USER`, `ADMIN_PASSWORD`, `SESSION_SECRET`, plus the `BRAND_*` values.
+Optional: `DEEPL_API_KEY` / `ANTHROPIC_API_KEY` / `TRANSLATION_PROVIDER` for the
+*Türkçeden çevir* button.
 
 > The dashboard makes the site dynamic; the static generator (`npm run generate`)
 > is only for the no-DB / file-image mode, since it can't serve `/media/:id`.

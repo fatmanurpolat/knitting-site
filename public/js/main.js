@@ -3,6 +3,8 @@
    1. Scroll fade-ins (IntersectionObserver, with a no-JS/reduced-motion
       fallback that just shows everything).
    2. Mobile menu toggle (hamburger).
+   3. Language dropdown.
+   4. Product photo gallery (thumbnail swaps the large photo).
    No dependencies, no build step.
    ========================================================================== */
 (function () {
@@ -85,10 +87,31 @@
     });
   }
 
+  /* ---- 4. product photo gallery ----------------------------------------- */
+  // A thumbnail is a link to its photo (works without JS); here it swaps the
+  // large photo in place instead.
+  function initGallery() {
+    var main = document.getElementById('product-photo');
+    var thumbs = document.querySelectorAll('.product__thumb[data-photo]');
+    if (!main || !thumbs.length) return;
+    thumbs.forEach(function (thumb) {
+      thumb.addEventListener('click', function (e) {
+        e.preventDefault();
+        main.src = thumb.getAttribute('data-photo');
+        thumbs.forEach(function (t) {
+          t.classList.toggle('is-active', t === thumb);
+          if (t === thumb) t.setAttribute('aria-current', 'true');
+          else t.removeAttribute('aria-current');
+        });
+      });
+    });
+  }
+
   function init() {
     initReveal();
     initMenu();
     initLang();
+    initGallery();
   }
 
   if (document.readyState === 'loading') {

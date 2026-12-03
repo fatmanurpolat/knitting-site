@@ -1,14 +1,16 @@
 import { FastifyInstance } from 'fastify';
 import { CatalogQueries } from '../../../../domain/ports/in/CatalogQueries';
+import { SiteSettingsAdmin } from '../../../../domain/ports/in/SiteSettingsAdmin';
 import { AppConfig } from '../../../../infrastructure/config';
 import { Locale, LOCALES } from '../../../../domain/model/Locale';
 import { ProductCategory } from '../../../../domain/model/ProductCategory';
-import { categorySegment, localePrefix } from '../../../../i18n/urls';
-import { baseViewModel, productViewData, PageKey } from '../viewModel';
+import { categorySegment, localizeHref, localePrefix, productPath } from '../../../../i18n/urls';
+import { baseViewModel, homeViewData, productViewData, PageKey } from '../viewModel';
 
 interface PageRouteDeps {
   config: AppConfig;
   catalog: CatalogQueries;
+  siteSettings: Pick<SiteSettingsAdmin, 'current'>;
 }
 
 /**
@@ -20,9 +22,10 @@ interface PageRouteDeps {
  */
 function registerLocalizedPages(
   app: FastifyInstance,
-  { config, catalog, locale }: PageRouteDeps & { locale: Locale },
+  { config, catalog, siteSettings, locale }: PageRouteDeps & { locale: Locale },
 ): void {
-  const base = (page: PageKey) => baseViewModel(config, page, new Date().getFullYear(), locale);
+  const base = (page: PageKey) =>
+    baseViewModel(config, page, new Date().getFullYear(), locale, siteSettings.current());
 
   app.get('/', async (_req, reply) => {
     const [featured, dolls, bags] = await Promise.all([
@@ -30,7 +33,7 @@ function registerLocalizedPages(
       catalog.listByCategory('doll', locale),
       catalog.listByCategory('bag', locale),
     ]);
-    return reply.view('pages/home.ejs', { ...base('home'), featured, gallery: [...dolls, ...bags] });
+    return reply.view('pages/home.ejs', { ...base('home'), ...homeViewData(featured, dolls, bags, locale) });
   });
 
   app.get('/story', async (_req, reply) => {
@@ -52,21 +55,26 @@ function registerLocalizedPages(
   });
 
   // Single-product pages hang off their category: /dolls/:slug and /bags/:slug.
-  // The route segment must match the piece's own category, so each piece has one
-  // canonical URL (a doll is never reachable under /bags/…).
+  // Each piece has one canonical URL. An old URL — a slug from before a rename,
+  // or the other category's segment after a category change — gets a permanent
+  // redirect to it, so links already shared (e.g. on Instagram) keep working.
   const renderProduct =
     (expected: ProductCategory) =>
     async (req: { params: unknown; url: string }, reply: import('fastify').FastifyReply) => {
       const { slug } = req.params as { slug: string };
       const product = await catalog.getBySlug(slug, locale);
       if (!product || product.category !== expected) {
+        const moved = product ?? (await catalog.getByPreviousSlug(slug, locale));
+        if (moved) {
+          return reply.redirect(localizeHref(locale, productPath(moved.category, moved.slug)), 301);
+        }
         reply.code(404);
         return reply.view('pages/not-found.ejs', { ...base('home'), requestedPath: req.url });
       }
       const view = base(categorySegment(product.category));
       return reply.view('pages/product.ejs', {
         ...view,
-        ...productViewData(product, config, locale, view.t),
+        ...productViewData(product, config, view),
       });
     };
 
@@ -76,13 +84,13 @@ function registerLocalizedPages(
 
 export async function registerPageRoutes(
   app: FastifyInstance,
-  { config, catalog }: PageRouteDeps,
+  { config, catalog, siteSettings }: PageRouteDeps,
 ): Promise<void> {
   for (const locale of LOCALES) {
     const prefix = localePrefix(locale);
     await app.register(
       async (scope) => {
-        registerLocalizedPages(scope, { config, catalog, locale });
+        registerLocalizedPages(scope, { config, catalog, siteSettings, locale });
       },
       prefix ? { prefix } : {},
     );

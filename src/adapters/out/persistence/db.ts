@@ -54,6 +54,13 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- Trash: a set deleted_at takes the product off the site; restorable until purged.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+-- On sale / sold / hidden (added after launch; existing rows become 'available').
+ALTER TABLE products ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'available'
+  CHECK (status IN ('available','sold','hidden'));
+
 CREATE INDEX IF NOT EXISTS products_category_order_idx ON products (category, sort_order);
 -- Supports the home-page featured query (WHERE featured ORDER BY sort_order).
 CREATE INDEX IF NOT EXISTS products_featured_order_idx ON products (sort_order) WHERE featured;
@@ -66,6 +73,31 @@ CREATE TABLE IF NOT EXISTS product_translations (
   name        text NOT NULL DEFAULT '',
   description text NOT NULL DEFAULT '',
   PRIMARY KEY (product_id, locale)
+);
+
+-- Site settings edited in the dashboard (brand, page texts, site photos).
+-- One jsonb row; see SiteSettings in the domain.
+CREATE TABLE IF NOT EXISTS site_settings (
+  key         text PRIMARY KEY,
+  value       jsonb NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- More photos of a product after its cover (products.image_id), in display order.
+CREATE TABLE IF NOT EXISTS product_images (
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  image_id    uuid NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+  position    integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, image_id)
+);
+CREATE INDEX IF NOT EXISTS product_images_image_idx ON product_images (image_id);
+
+-- Slugs a product used before it was renamed. The public site redirects these
+-- old URLs to the product's current page, so shared links keep working.
+CREATE TABLE IF NOT EXISTS product_previous_slugs (
+  slug        text PRIMARY KEY,
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now()
 );
 `;
 

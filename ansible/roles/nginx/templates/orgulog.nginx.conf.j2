@@ -6,6 +6,12 @@ server {
 
     root {{ app_dir }}/public;
 
+    # Dashboard photo uploads. nginx's default (1 MB) rejects most phone photos
+    # before they reach the app. The app takes up to 20 MB per photo (it shrinks
+    # them) and answers a larger one with a message on the form, so leave room
+    # above that.
+    client_max_body_size 25m;
+
     # gzip text assets
     gzip on;
     gzip_comp_level 5;

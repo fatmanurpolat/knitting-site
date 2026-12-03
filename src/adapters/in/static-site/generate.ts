@@ -5,9 +5,8 @@ import { loadConfig, AppConfig } from '../../../infrastructure/config';
 import { buildContainer } from '../../../infrastructure/container';
 import { CatalogQueries } from '../../../domain/ports/in/CatalogQueries';
 import { DEFAULT_LOCALE, Locale, LOCALES } from '../../../domain/model/Locale';
-import { getMessages } from '../../../i18n/messages';
 import { categorySegment, localePrefix } from '../../../i18n/urls';
-import { baseViewModel, productViewData, PageKey } from '../web/viewModel';
+import { baseViewModel, BaseViewModel, homeViewData, productViewData, PageKey } from '../web/viewModel';
 
 /**
  * Driving (inbound) adapter: a static-site generator.
@@ -32,7 +31,7 @@ interface PageSpec {
   out: string; // output filename, relative to the (per-locale) site root
   view: string; // EJS template, relative to viewsDir
   page: PageKey; // for nav highlighting
-  data: (locale: Locale) => Promise<Record<string, unknown>>; // page-specific view data
+  data: (locale: Locale, view: BaseViewModel) => Promise<Record<string, unknown>>; // page-specific view data
 }
 
 async function pageSpecs(catalog: CatalogQueries, config: AppConfig): Promise<PageSpec[]> {
@@ -47,7 +46,7 @@ async function pageSpecs(catalog: CatalogQueries, config: AppConfig): Promise<Pa
           catalog.listByCategory('doll', locale),
           catalog.listByCategory('bag', locale),
         ]);
-        return { featured, gallery: [...dolls, ...bags] };
+        return homeViewData(featured, dolls, bags, locale);
       },
     },
     { out: 'story.html', view: 'pages/story.ejs', page: 'story', data: async () => ({}) },
@@ -84,9 +83,9 @@ async function pageSpecs(catalog: CatalogQueries, config: AppConfig): Promise<Pa
       out: `${segment}/${product.slug}.html`,
       view: 'pages/product.ejs',
       page: segment,
-      data: async (locale) => {
+      data: async (locale, view) => {
         const localized = (await catalog.getBySlug(product.slug, locale)) ?? product;
-        return productViewData(localized, config, locale, getMessages(locale));
+        return productViewData(localized, config, view);
       },
     });
   }
@@ -137,7 +136,8 @@ async function generate(config: AppConfig, outDir: string): Promise<void> {
       await fs.mkdir(localeDir, { recursive: true });
       for (const spec of specs) {
         const templatePath = path.join(config.viewsDir, spec.view);
-        const data = { ...baseViewModel(config, spec.page, year, locale), ...(await spec.data(locale)) };
+        const view = baseViewModel(config, spec.page, year, locale, container.siteSettings.current());
+        const data = { ...view, ...(await spec.data(locale, view)) };
         const html = applyBasePath(await ejs.renderFile(templatePath, data), basePath);
         const outPath = path.join(localeDir, spec.out);
         await fs.mkdir(path.dirname(outPath), { recursive: true }); // product pages live in dolls/ & bags/

@@ -24,6 +24,13 @@ export interface Messages {
     heroImgAlt: string; heroNote: string; featuredEyebrow: string; featuredTitle: string; more: string;
     galleryEyebrow: string; galleryTitle: string; strip1: string; strip2: string; strip3: string;
     quote: string; storyCta: string;
+    /** Category tiles. `{n}` is replaced with the number of pieces. */
+    dollsBlurb: string; bagsBlurb: string; pieces: string;
+    /** "How to order" band. */
+    orderEyebrow: string; orderTitle: string;
+    order1Title: string; order1Text: string; order2Title: string; order2Text: string;
+    order3Title: string; order3Text: string; orderCta: string; orderCtaInstagram: string;
+    storyEyebrow: string;
   };
   story: {
     eyebrow: string; title: string; portraitAlt: string; caption: string; lead1: string; pull1: string; lead2: string;
@@ -43,7 +50,11 @@ export interface Messages {
     gridEyebrow: string; gridTitle: string; gridAlt: string;
   };
   notFound: { eyebrow: string; title: string; leadPre: string; leadPost: string; backHome: string; seeDolls: string };
-  card: { noImage: string; shopAmazon: string; shopEtsy: string; shopGeneric: string; order: string; view: string; questions: string };
+  card: {
+    noImage: string; shopAmazon: string; shopEtsy: string; shopGeneric: string; order: string; view: string; questions: string;
+    /** Badge on a sold piece. */
+    sold: string;
+  };
   /** The single-product page. */
   product: {
     /** Back-to-category link prefix, e.g. "← ". The category name follows. */
@@ -52,6 +63,12 @@ export interface Messages {
     orderInstagram: string;
     /** Prefilled WhatsApp message. `{product}` is replaced with the piece's name. */
     waMessage: string;
+    /** Sold piece: note above the buttons, button label, and WhatsApp message. */
+    soldNote: string;
+    orderSimilar: string;
+    waMessageSold: string;
+    /** Gallery thumbnail label. `{n}` is the photo number. */
+    photoLabel: string;
   };
 }
 
@@ -84,6 +101,13 @@ const tr: Messages = {
     strip3: 'Kişiselleştirilmiş tasarım — Renk paletinizi kendiniz belirleyin.',
     quote: '“Her ilmek, acele etmeden, sabırla ve sevgiyle atılıyor.”',
     storyCta: 'Hikayemizi okuyun',
+    dollsBlurb: 'Sarılmalık minik dostlar', bagsBlurb: 'Her güne eşlik eden çantalar', pieces: '{n} parça',
+    orderEyebrow: 'Nasıl sipariş verilir', orderTitle: 'Üç adımda size özel',
+    order1Title: 'Parçanızı seçin', order1Text: 'Sitedeki ürünlerden birini seçin ya da aklınızdaki fikri anlatın.',
+    order2Title: 'Bize yazın', order2Text: 'WhatsApp ya da Instagram’dan yazın; renkleri ve detayları birlikte belirleyelim.',
+    order3Title: 'Elde örülsün', order3Text: 'Parçanız sabırla örülür ve yeni evine gitmeden önce tek tek kontrol edilir.',
+    orderCta: 'WhatsApp’tan yazın', orderCtaInstagram: 'Instagram’dan yazın',
+    storyEyebrow: 'Atölyeden',
   },
   story: {
     eyebrow: 'Hikayemiz',
@@ -129,13 +153,17 @@ const tr: Messages = {
   },
   card: {
     noImage: 'görsel yok', shopAmazon: 'Amazon’dan al', shopEtsy: 'Etsy’den al', shopGeneric: 'Ürünü incele',
-    order: 'Sipariş için yazın', view: 'Ürünü incele', questions: 'Sorular için:',
+    order: 'Sipariş için yazın', view: 'Ürünü incele', questions: 'Sorular için:', sold: 'Satıldı',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'WhatsApp’tan sipariş ver',
     orderInstagram: 'Instagram’dan sor',
     waMessage: 'Merhaba! “{product}” ürününü sipariş etmek istiyorum.',
+    soldNote: 'Bu parça satıldı. Benzerini sizin için örebilirim.',
+    orderSimilar: 'Benzerini sipariş et',
+    waMessageSold: 'Merhaba! Satılan “{product}” ürününün benzerini sipariş etmek istiyorum.',
+    photoLabel: 'Fotoğraf {n}',
   },
 };
 
@@ -168,6 +196,13 @@ const en: Messages = {
     strip3: 'Personalized design — choose your own color palette.',
     quote: '“Every stitch is made without haste, with patience and love.”',
     storyCta: 'Read our story',
+    dollsBlurb: 'Cuddly little friends', bagsBlurb: 'Bags for every day', pieces: '{n} pieces',
+    orderEyebrow: 'How to order', orderTitle: 'Made for you in three steps',
+    order1Title: 'Pick a piece', order1Text: 'Choose one of the pieces on the site, or tell us the idea you have in mind.',
+    order2Title: 'Write to us', order2Text: 'Send a message on WhatsApp or Instagram, and we choose the colours and details together.',
+    order3Title: 'Crocheted by hand', order3Text: 'Your piece is crocheted with patience and checked one by one before it goes to its new home.',
+    orderCta: 'Write on WhatsApp', orderCtaInstagram: 'Write on Instagram',
+    storyEyebrow: 'From the studio',
   },
   story: {
     eyebrow: 'Our Story',
@@ -213,13 +248,17 @@ const en: Messages = {
   },
   card: {
     noImage: 'no image', shopAmazon: 'Buy on Amazon', shopEtsy: 'Buy on Etsy', shopGeneric: 'View the piece',
-    order: 'Message to order', view: 'View product', questions: 'Questions:',
+    order: 'Message to order', view: 'View product', questions: 'Questions:', sold: 'Sold',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'Order on WhatsApp',
     orderInstagram: 'Ask on Instagram',
     waMessage: 'Hello! I’d like to order the “{product}”.',
+    soldNote: 'This piece has been sold. I can crochet a similar one for you.',
+    orderSimilar: 'Order a similar one',
+    waMessageSold: 'Hello! I’d like to order a piece similar to the sold “{product}”.',
+    photoLabel: 'Photo {n}',
   },
 };
 
@@ -252,6 +291,13 @@ const de: Messages = {
     strip3: 'Individuelles Design — bestimmen Sie Ihre eigene Farbpalette.',
     quote: '„Jede Masche entsteht ohne Eile, mit Geduld und Liebe.“',
     storyCta: 'Unsere Geschichte lesen',
+    dollsBlurb: 'Kleine Freunde zum Kuscheln', bagsBlurb: 'Taschen für jeden Tag', pieces: '{n} Stücke',
+    orderEyebrow: 'So bestellen Sie', orderTitle: 'In drei Schritten für Sie gemacht',
+    order1Title: 'Stück auswählen', order1Text: 'Wählen Sie ein Stück auf der Website oder erzählen Sie uns Ihre Idee.',
+    order2Title: 'Schreiben Sie uns', order2Text: 'Schreiben Sie per WhatsApp oder Instagram – Farben und Details legen wir gemeinsam fest.',
+    order3Title: 'Von Hand gehäkelt', order3Text: 'Ihr Stück wird mit Geduld gehäkelt und vor dem Weg in sein neues Zuhause einzeln geprüft.',
+    orderCta: 'Per WhatsApp schreiben', orderCtaInstagram: 'Per Instagram schreiben',
+    storyEyebrow: 'Aus dem Atelier',
   },
   story: {
     eyebrow: 'Unsere Geschichte',
@@ -297,13 +343,17 @@ const de: Messages = {
   },
   card: {
     noImage: 'kein Bild', shopAmazon: 'Auf Amazon kaufen', shopEtsy: 'Auf Etsy kaufen', shopGeneric: 'Zum Produkt',
-    order: 'Zum Bestellen schreiben', view: 'Produkt ansehen', questions: 'Fragen:',
+    order: 'Zum Bestellen schreiben', view: 'Produkt ansehen', questions: 'Fragen:', sold: 'Verkauft',
   },
   product: {
     backPrefix: '← ',
     orderWhatsapp: 'Auf WhatsApp bestellen',
     orderInstagram: 'Auf Instagram fragen',
     waMessage: 'Hallo! Ich möchte das „{product}“ bestellen.',
+    soldNote: 'Dieses Stück ist verkauft. Gern häkle ich ein ähnliches für Sie.',
+    orderSimilar: 'Ein ähnliches bestellen',
+    waMessageSold: 'Hallo! Ich möchte ein ähnliches Stück wie das verkaufte „{product}“ bestellen.',
+    photoLabel: 'Foto {n}',
   },
 };
 

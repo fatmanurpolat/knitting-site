@@ -1,5 +1,6 @@
 import { ProductCategory } from './ProductCategory';
 import { DEFAULT_LOCALE, Locale, LOCALES } from './Locale';
+import { ProductStatus } from './ProductStatus';
 
 /** A product's name + description in one language. */
 export interface LocalizedText {
@@ -36,6 +37,10 @@ export interface Product {
   readonly imageId: string | null;
   /** Render URL for the photo: "/media/<imageId>" or a static path or "". */
   readonly image: string;
+  /** More photos after the cover (DB ids, in display order). */
+  readonly galleryImageIds: readonly string[];
+  /** Render URLs of {@link galleryImageIds}. */
+  readonly gallery: readonly string[];
   /** Shop listing (Etsy/Amazon/…). "#etsy-link"/empty means "not listed yet". */
   readonly etsyUrl: string;
   /** Instagram post/profile/DM link for this piece. */
@@ -44,6 +49,13 @@ export interface Product {
   readonly featured: boolean;
   /** Ordering hint within its category (ascending). */
   readonly order: number;
+  /** On sale, sold, or hidden from the public site. */
+  readonly status: ProductStatus;
+}
+
+/** A product in the dashboard's trash: off the site, restorable until purged. */
+export interface TrashedProduct extends Product {
+  readonly deletedAt: Date;
 }
 
 /**
@@ -57,11 +69,33 @@ export interface ProductInput {
   translations: Record<Locale, LocalizedText>;
   priceCents: number;
   currency: string;
+  /** The cover photo — shown on cards, the home page and link previews. */
   imageId: string | null;
+  /** More photos after the cover, in display order. */
+  galleryImageIds: string[];
   etsyUrl: string;
   instagramUrl: string;
   featured: boolean;
   order: number;
+  status: ProductStatus;
+}
+
+/** The editable fields of an existing product — the start point for a partial change. */
+export function toProductInput(product: Product): ProductInput {
+  return {
+    slug: product.slug,
+    category: product.category,
+    translations: product.translations,
+    priceCents: product.priceCents,
+    currency: product.currency,
+    imageId: product.imageId,
+    galleryImageIds: [...product.galleryImageIds],
+    etsyUrl: product.etsyUrl,
+    instagramUrl: product.instagramUrl,
+    featured: product.featured,
+    order: product.order,
+    status: product.status,
+  };
 }
 
 /**
@@ -93,6 +127,11 @@ export function localizeProduct(product: Product, locale: Locale): Product {
     ? wanted.description
     : fallback?.description ?? product.description;
   return { ...product, name, description };
+}
+
+/** Every photo id of a product: the cover first, then the gallery. */
+export function photoIdsOf(product: Pick<Product, 'imageId' | 'galleryImageIds'>): string[] {
+  return [product.imageId, ...product.galleryImageIds].filter((id): id is string => !!id);
 }
 
 export function isFeatured(product: Product): boolean {

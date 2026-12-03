@@ -8,18 +8,25 @@ import fastifyMultipart from '@fastify/multipart';
 import ejs from 'ejs';
 import { CatalogQueries } from '../../../domain/ports/in/CatalogQueries';
 import { CatalogAdmin } from '../../../domain/ports/in/CatalogAdmin';
+import { SiteSettingsAdmin } from '../../../domain/ports/in/SiteSettingsAdmin';
+import { AdminAccount } from '../../../domain/ports/in/AdminAccount';
+import { ProductTranslation } from '../../../domain/ports/in/ProductTranslation';
 import { ImageStore } from '../../../domain/ports/out/ImageStore';
 import { AppConfig } from '../../../infrastructure/config';
 import { registerPageRoutes } from './routes/pages';
 import { registerMediaRoutes } from './routes/media';
 import { registerAdminRoutes } from '../admin/routes';
-import { baseViewModel } from './viewModel';
+import { MAX_IMAGE_BYTES, MAX_PHOTOS } from '../admin/multipart';
+import { baseViewModel, effectiveBrand } from './viewModel';
 import { localeFromPath } from '../../../i18n/urls';
 
 export interface ServerDeps {
   config: AppConfig;
   catalog: CatalogQueries;
   admin: CatalogAdmin;
+  siteSettings: SiteSettingsAdmin;
+  account: AdminAccount;
+  translation: ProductTranslation;
   images: ImageStore;
 }
 
@@ -28,7 +35,7 @@ export interface ServerDeps {
  * views, static assets, the public pages, the DB-backed /media route, and the
  * single-user dashboard. Kept separate from start-up for `app.inject(...)` tests.
  */
-export async function buildServer({ config, catalog, admin, images }: ServerDeps): Promise<FastifyInstance> {
+export async function buildServer({ config, catalog, admin, siteSettings, account, translation, images }: ServerDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.env !== 'test' ? { level: config.env === 'production' ? 'info' : 'debug' } : false,
     bodyLimit: 12 * 1024 * 1024, // headroom for image uploads
@@ -73,14 +80,23 @@ export async function buildServer({ config, catalog, admin, images }: ServerDeps
     engine: { ejs },
     root: config.viewsDir,
     viewExt: 'ejs',
-    defaultContext: { brandName: config.brand.name },
+    // A getter: the brand name can change in the dashboard (Site ayarları).
+    defaultContext: {
+      get brandName() {
+        return effectiveBrand(config, siteSettings.current()).name;
+      },
+    },
   });
 
   // Body parsers: urlencoded (login/delete forms) + multipart (image uploads).
   await app.register(fastifyCookie, { secret: config.admin.sessionSecret });
   await app.register(fastifyFormbody);
   await app.register(fastifyMultipart, {
-    limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 20 },
+    // fields: the product form repeats `photos` / `remove` once per photo.
+    limits: { fileSize: MAX_IMAGE_BYTES, files: MAX_PHOTOS, fields: 100 },
+    // Cut an over-size photo off and flag it instead of throwing, so the admin
+    // form can show a Turkish message with the user's input still filled in.
+    throwFileSizeLimit: false,
   });
 
   await app.register(fastifyStatic, {
@@ -92,15 +108,15 @@ export async function buildServer({ config, catalog, admin, images }: ServerDeps
   });
 
   await registerMediaRoutes(app, { images, config });
-  await registerPageRoutes(app, { config, catalog });
-  await registerAdminRoutes(app, { config, admin });
+  await registerPageRoutes(app, { config, catalog, siteSettings });
+  await registerAdminRoutes(app, { config, admin, siteSettings, account, translation });
 
   app.setNotFoundHandler(async (req, reply) => {
     reply.code(404);
     // Keep the visitor in their language: read the locale from the URL prefix.
     const { locale } = localeFromPath(req.url);
     return reply.view('pages/not-found.ejs', {
-      ...baseViewModel(config, 'home', new Date().getFullYear(), locale),
+      ...baseViewModel(config, 'home', new Date().getFullYear(), locale, siteSettings.current()),
       requestedPath: req.url,
     });
   });
