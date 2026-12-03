@@ -195,3 +195,12 @@ body.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none
 .photo-tile__new { font-size: 0.75rem; font-weight: 700; color: var(--clay-text); }
 .field-hint { font-size: 0.85rem; margin: 0.6rem 0 0; }
 .form-actions__copy { margin-left: auto; }
+
+/* ---- list filters --------------------------------------------------------- */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0 0 1.5rem; }
+.filters label { display: block; }
+.filters__search { flex: 1 1 220px; }
+.filters input[type="search"], .filters select { width: 100%; font: inherit; font-size: 0.92rem; padding: 0.55em 0.75em; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.filters input:focus, .filters select:focus { outline: 2px solid var(--clay-deep); outline-offset: 1px; }
+.link-clear { color: var(--clay-text); font-weight: 600; font-size: 0.9rem; }
+.tag-missing { display: inline-block; margin: 0.3rem 0.3rem 0 0; padding: 0.1em 0.5em; border-radius: 999px; background: #fff4e5; color: #8a4b00; font-size: 0.72rem; font-weight: 700; }

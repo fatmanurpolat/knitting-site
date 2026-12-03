@@ -9,6 +9,7 @@
 %>
 <tr id="p-<%= p.id %>" data-id="<%= p.id %>" class="<%= p.id === updatedId ? 'is-updated' : '' %>">
   <td class="cell-order">
+    <% if (sortable) { %>
     <div class="order-tools">
       <%# Shown by admin.js; drag needs JavaScript, the arrows do not. %>
       <button type="button" class="drag-handle" hidden title="Sürükleyerek sırala" aria-label="“<%= p.name %>” satırını sürükleyerek sırala">⠿</button>
@@ -23,6 +24,7 @@
         <button class="move" type="submit" data-move="down" <%= isLast ? 'disabled' : '' %> title="Aşağı taşı" aria-label="“<%= p.name %>” aşağı taşı">↓</button>
       </form>
     </div>
+    <% } %>
   </td>
   <td class="cell-thumb">
     <% if (p.image) { %><img src="<%= p.image %>" alt="" /><% } else { %><span class="noimg">—</span><% } %>
@@ -30,6 +32,9 @@
   <td class="cell-name">
     <a class="row-name" href="/admin/products/<%= p.id %>/edit"><strong><%= p.name %></strong></a><br />
     <span class="muted mono"><%= p.slug %></span>
+    <% missingTranslations(p).forEach(function (l) { %>
+      <span class="tag-missing" title="<%= l.toUpperCase() %> isim ya da açıklama eksik"><%= l.toUpperCase() %> eksik</span>
+    <% }); %>
   </td>
   <td class="cell-price">
     <form class="quick quick--price" method="post" action="<%= quick %>">

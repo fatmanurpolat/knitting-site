@@ -5,6 +5,13 @@ import { photoIdsOf, Product, ProductInput, slugify, toTranslations } from '../.
 import { isProductCategory } from '../../../domain/model/ProductCategory';
 import { isProductStatus, ProductStatus } from '../../../domain/model/ProductStatus';
 import { parsePriceToCents, ValidationError } from '../../../application/AdminService';
+import {
+  filterProducts,
+  isFilterActive,
+  missingTranslations,
+  MISSING_FILTERS,
+  ProductFilter,
+} from '../../../application/productFilter';
 import { formatPrice } from '../web/viewModel';
 import { checkCredentials, clearLoginCookie, isAuthenticated, setLoginCookie } from './auth';
 
@@ -219,6 +226,19 @@ function buildInput(
   };
 }
 
+/** The list filter from the query string; unknown values are ignored. */
+function readFilter(query: Record<string, string | undefined>): ProductFilter {
+  const filter: ProductFilter = {};
+  const q = (query.q ?? '').trim().slice(0, 100);
+  if (q) filter.query = q;
+  if (query.category && isProductCategory(query.category)) filter.category = query.category;
+  if (query.status && isProductStatus(query.status)) filter.status = query.status;
+  if (query.missing && (MISSING_FILTERS as readonly string[]).includes(query.missing)) {
+    filter.missing = query.missing as ProductFilter['missing'];
+  }
+  return filter;
+}
+
 /** Where to go after a quick change: only an /admin page, never another site. */
 function safeBackUrl(raw: string | undefined): string {
   const url = (raw ?? '').trim();
@@ -328,10 +348,17 @@ export async function registerAdminRoutes(
       }
     });
 
-    g.get<{ Querystring: { optimized?: string; saved?: string; updated?: string; quickError?: string } }>('/admin', async (req, reply) => {
-      const [products, largeImages] = await Promise.all([admin.listAll(), admin.countLargeImages()]);
+    g.get<{
+      Querystring: {
+        optimized?: string; saved?: string; updated?: string; quickError?: string;
+        q?: string; category?: string; status?: string; missing?: string;
+      };
+    }>('/admin', async (req, reply) => {
+      const [allProducts, largeImages] = await Promise.all([admin.listAll(), admin.countLargeImages()]);
+      const filter = readFilter(req.query);
+      const products = filterProducts(allProducts, filter);
       const updatedId = req.query.updated ?? null;
-      const updatedProduct = updatedId ? products.find((p) => p.id === updatedId) : undefined;
+      const updatedProduct = updatedId ? allProducts.find((p) => p.id === updatedId) : undefined;
       let notice: string | null = updatedProduct ? `“${updatedProduct.name}” güncellendi.` : null;
       const quickError = req.query.quickError ? String(req.query.quickError).slice(0, 200) : null;
       if (req.query.optimized !== undefined) {
@@ -344,6 +371,12 @@ export async function registerAdminRoutes(
       return reply.view('admin/list.ejs', {
         ...ctx,
         products,
+        totalCount: allProducts.length,
+        filter,
+        filtered: isFilterActive(filter),
+        // Reordering a partial list would be confusing: only on a full category.
+        sortable: !filter.query && !filter.status && !filter.missing,
+        missingTranslations,
         largeImages,
         notice,
         quickError,

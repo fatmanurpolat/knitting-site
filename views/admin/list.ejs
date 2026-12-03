@@ -16,9 +16,44 @@
 
   <main class="admin-main">
     <div class="admin-head">
-      <h1>Ürünler <span class="muted">(<%= products.length %>)</span></h1>
+      <h1>Ürünler <span class="muted">(<%= filtered ? products.length + ' / ' + totalCount : totalCount %>)</span></h1>
       <a class="btn" href="/admin/products/new">+ Yeni ürün</a>
     </div>
+
+    <form class="filters" method="get" action="/admin" role="search">
+      <label class="filters__search">
+        <span class="sr-only">Ürün ara</span>
+        <input type="search" name="q" value="<%= filter.query || '' %>" placeholder="Ürün ara (isim ya da slug)" />
+      </label>
+      <label>
+        <span class="sr-only">Kategori</span>
+        <select name="category" data-autosubmit>
+          <option value="">Bütün kategoriler</option>
+          <option value="doll" <%= filter.category === 'doll' ? 'selected' : '' %>>Oyuncaklar</option>
+          <option value="bag" <%= filter.category === 'bag' ? 'selected' : '' %>>Çantalar</option>
+        </select>
+      </label>
+      <label>
+        <span class="sr-only">Durum</span>
+        <select name="status" data-autosubmit>
+          <option value="">Bütün durumlar</option>
+          <option value="available" <%= filter.status === 'available' ? 'selected' : '' %>>Satışta</option>
+          <option value="sold" <%= filter.status === 'sold' ? 'selected' : '' %>>Satıldı</option>
+          <option value="hidden" <%= filter.status === 'hidden' ? 'selected' : '' %>>Gizli</option>
+        </select>
+      </label>
+      <label>
+        <span class="sr-only">Eksik bilgi</span>
+        <select name="missing" data-autosubmit>
+          <option value="">Eksik bilgi: hepsi</option>
+          <option value="translation" <%= filter.missing === 'translation' ? 'selected' : '' %>>Çevirisi eksik</option>
+          <option value="price" <%= filter.missing === 'price' ? 'selected' : '' %>>Fiyatı yok</option>
+          <option value="photo" <%= filter.missing === 'photo' ? 'selected' : '' %>>Fotoğrafı yok</option>
+        </select>
+      </label>
+      <button class="btn btn--sm" type="submit">Ara</button>
+      <% if (filtered) { %><a class="link-clear" href="/admin">Filtreyi temizle</a><% } %>
+    </form>
 
     <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
     <% if (quickError) { %><p class="auth-error" role="alert"><%= quickError %></p><% } %>
@@ -30,7 +65,7 @@
     <% } %>
 
     <% if (products.length === 0) { %>
-      <p class="muted">Henüz ürün yok. “Yeni ürün” ile ekleyin.</p>
+      <p class="muted"><%= filtered ? 'Bu filtreye uyan ürün yok.' : 'Henüz ürün yok. “Yeni ürün” ile ekleyin.' %></p>
     <% } %>
 
     <p class="toast" id="order-status" role="status" aria-live="polite"></p>
@@ -39,13 +74,17 @@
          if (items.length === 0) return; %>
       <section class="product-group">
         <h2 class="product-group__title"><%= group[1] %> <span class="muted">(<%= items.length %>)</span></h2>
-        <p class="muted product-group__hint">Sırayı değiştirmek için satırı ⠿ tutamağından sürükleyin ya da ↑ ↓ düğmelerini kullanın. Sitede de bu sırayla görünür.</p>
+        <% if (sortable) { %>
+          <p class="muted product-group__hint">Sırayı değiştirmek için satırı ⠿ tutamağından sürükleyin ya da ↑ ↓ düğmelerini kullanın. Sitede de bu sırayla görünür.</p>
+        <% } else { %>
+          <p class="muted product-group__hint">Filtre açıkken sıra değiştirilemez. Sırayı değiştirmek için filtreyi temizleyin.</p>
+        <% } %>
         <div class="table-wrap">
           <table class="admin-table">
             <thead>
-              <tr><th>Sıra</th><th>Görsel</th><th>Ürün</th><th>Fiyat</th><th>Durum</th><th>Öne çıkan</th><th></th></tr>
+              <tr><th><%= sortable ? 'Sıra' : '' %></th><th>Görsel</th><th>Ürün</th><th>Fiyat</th><th>Durum</th><th>Öne çıkan</th><th></th></tr>
             </thead>
-            <tbody data-sortable data-category="<%= group[0] %>">
+            <tbody <%- sortable ? 'data-sortable' : '' %> data-category="<%= group[0] %>">
               <% items.forEach(function (p, i) { %>
                 <%- include('_row', { p: p, isFirst: i === 0, isLast: i === items.length - 1 }) %>
               <% }); %>

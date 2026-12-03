@@ -139,6 +139,11 @@ ADMIN_PASSWORD=your-secret SESSION_SECRET=a-long-random-string \
 - **Kopyala** (copy) opens a new-product form filled from an existing product,
   with copies of its photos. Nothing is added until you save; photos of a form
   left unsaved are removed by the cleanup after a day.
+- **Search and filters** above the list: free text (all names and the slug;
+  "canta" also finds "Çanta"), category, status, and "missing" (translation,
+  price or photo). Rows show an *EN eksik* / *DE eksik* tag when that language
+  has no name, or no description while Turkish has one. Ordering is off while a
+  filter other than category is on.
 - Photos stored before this change can be large. If there are photos over 1 MB,
   the product list shows a **Fotoğrafları küçült** button. It shrinks them in
   place, so products keep their photos.
